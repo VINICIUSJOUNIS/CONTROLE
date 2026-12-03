@@ -13,7 +13,7 @@ import {
   updateTransferenciaOrdem,
   deleteTransferenciaOrdem,
 } from "@/app/(dashboard)/transferencia-ordem/actions";
-import { Printer, Save, Pencil, FilePlus2, Trash2, FileText } from "lucide-react";
+import { Printer, Save, Pencil, FilePlus2, Trash2, FileText, FileDown } from "lucide-react";
 
 type CanalBancario = {
   moeda: string;
@@ -103,6 +103,7 @@ export function TransferenciaOrdemView({
   const [form, setForm] = useState(emptyForm());
   const [editandoCanal, setEditandoCanal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [gerandoWord, setGerandoWord] = useState(false);
 
   function set<K extends keyof ReturnType<typeof emptyForm>>(key: K, value: ReturnType<typeof emptyForm>[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -200,6 +201,45 @@ export function TransferenciaOrdemView({
       if (editingId === t.id) novaTransferencia();
       router.refresh();
     });
+  }
+
+  async function baixarWord() {
+    setGerandoWord(true);
+    try {
+      const { gerarCartaTransferenciaDocx } = await import("@/lib/carta-transferencia-docx");
+      const [cabecalho, rodape] = await Promise.all(
+        ["/nayme-letterhead-header.png", "/nayme-letterhead-footer.png"].map((u) =>
+          fetch(u).then((r) => r.arrayBuffer()),
+        ),
+      );
+      const blob = await gerarCartaTransferenciaDocx(
+        {
+          cidade: form.cidade,
+          dataExtenso: formatarDataExtenso(form.data),
+          tipo: form.tipo,
+          numeroOrdem: form.numeroOrdem,
+          simbolo,
+          valorFormatado,
+          valorExtenso: form.valorExtenso,
+          bancoDestino: form.bancoDestino,
+          instrucoes: form.instrucoes,
+          descontaTarifa: form.descontaTarifa,
+          valorTarifaFormatado: formatBR(formValue(form.valorTarifa)),
+          observacoes: form.observacoes,
+        },
+        { cabecalho, rodape },
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Transferencia de Ordem ${form.numeroOrdem || form.data}.docx`.replace(/[\\/:*?"<>|]/g, "-");
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      window.alert(`Não foi possível gerar o Word: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setGerandoWord(false);
+    }
   }
 
   const simbolo = moedaSimbolo[form.moeda] ?? "US$";
@@ -396,10 +436,16 @@ export function TransferenciaOrdemView({
             </Button>
           </div>
 
-          <Button onClick={() => window.print()} variant="outline" className="w-full">
-            <Printer size={16} />
-            Imprimir no papel timbrado
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => window.print()} variant="outline" className="flex-1">
+              <Printer size={16} />
+              Imprimir no papel timbrado
+            </Button>
+            <Button onClick={baixarWord} disabled={gerandoWord} variant="outline" className="flex-1">
+              <FileDown size={16} />
+              {gerandoWord ? "Gerando…" : "Baixar em Word"}
+            </Button>
+          </div>
 
           {initialTransferencias.length > 0 && (
             <Card>
