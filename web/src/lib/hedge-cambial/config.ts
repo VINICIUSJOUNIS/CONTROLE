@@ -443,6 +443,7 @@ const vendaMi: AbaConfig = {
     { key: "dataEntrega", label: "DATA ENTREGA", tipo: "data" },
     { key: "dataLiquidacao", label: "DATA LIQUIDAÇÃO", tipo: "data" },
     { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A EMBARCAR", "EMBARCADO"], obrigatorio: true },
+    { key: "observacao", label: "OBSERVAÇÃO", tipo: "texto", multilinha: true },
   ],
   calculados: [
     {
@@ -483,6 +484,7 @@ const vendaMi: AbaConfig = {
     "dataEntrega",
     "dataLiquidacao",
     "status",
+    "observacao",
   ],
   totais: ["sacas", "bolsaBrl", "valorTotal"],
   filtroStatus: "status",

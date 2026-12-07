@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Download, Filter, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Download, Filter, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -81,6 +81,7 @@ export function HedgeAbaView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [busca, setBusca] = useState("");
+  const [maisAntigoPrimeiro, setMaisAntigoPrimeiro] = useState(false);
   const [status, setStatus] = useState("todos");
   const [ano, setAno] = useState("todos");
   const [soAlertas, setSoAlertas] = useState(false);
@@ -159,14 +160,15 @@ export function HedgeAbaView({
         .toLowerCase();
       return { reg, calc, alerta: config.alerta?.(reg.dados, ctx) ?? null, busca };
     });
-    // Mais recentes primeiro (data e, no empate, ordem de lancamento).
+    // Por data (padrao: mais recentes primeiro; clique em DATA inverte) e, no empate, ordem de lancamento.
+    const sinal = maisAntigoPrimeiro ? -1 : 1;
     return ls.sort((a, b) => {
       const da = String(a.reg.dados.data ?? "");
       const db = String(b.reg.dados.data ?? "");
-      if (da !== db) return db.localeCompare(da);
-      return b.reg.ordem - a.reg.ordem;
+      if (da !== db) return sinal * db.localeCompare(da);
+      return sinal * (b.reg.ordem - a.reg.ordem);
     });
-  }, [registros, config, ctx]);
+  }, [registros, config, ctx, maisAntigoPrimeiro]);
 
   const opcoesStatus = useMemo(() => {
     if (!config.filtroStatus) return [];
@@ -726,7 +728,19 @@ export function HedgeAbaView({
                     className="whitespace-nowrap px-2 py-2 font-medium"
                     title={calcPorKey.get(key)?.ajuda ?? campoPorKey.get(key)?.ajuda}
                   >
-                    {campoPorKey.get(key)?.label ?? calcPorKey.get(key)?.label}
+                    {key === "data" ? (
+                      <button
+                        type="button"
+                        onClick={() => setMaisAntigoPrimeiro((v) => !v)}
+                        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+                        title={maisAntigoPrimeiro ? "Mais antigos primeiro - clique para inverter" : "Mais recentes primeiro - clique para inverter"}
+                      >
+                        {campoPorKey.get(key)?.label}
+                        {maisAntigoPrimeiro ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+                      </button>
+                    ) : (
+                      campoPorKey.get(key)?.label ?? calcPorKey.get(key)?.label
+                    )}
                     {calcPorKey.has(key) && <span className="ml-0.5 text-primary">*</span>}
                   </th>
                 ))}
