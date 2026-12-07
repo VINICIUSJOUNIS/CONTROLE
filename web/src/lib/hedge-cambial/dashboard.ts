@@ -6,7 +6,7 @@
 // - "bolsa set/25" e "POSICAO B3" eram numeros
 //   digitados (0) - agora sao calculados/parametro;
 // - PRE-FIXACAO usava o preco medio de venda ME (com diferencial); agora usa NY atual;
-// - juros do ACC entram no lado do dolar;
+// - juros do ACC nao entram no painel nem no NET dolar (decisao do usuario, 07/12/2026);
 // - Med_dolar (cotacao "dados de acoes" quebrada, #VALUE!) virou o parametro
 //   dolar do dia (PTAX); as referencias a planilhas externas [1] e [2]
 //   (RELATORIO HEDGE NAYME 2023 / 28-04-2025) foram trocadas pelas abas daqui.
@@ -15,7 +15,6 @@ import {
   bolsaSacas,
   Ctx,
   Dados,
-  endivJuros,
   endivSaldo,
   estoqueMovimento,
   LB_SACA,
@@ -105,7 +104,6 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   // ----- LONG X SHORT DOLAR -----
   const endiv = r("endividamento-nayme");
   const acc = soma(endiv, endivSaldo); // Planilha: SUM(L:L)
-  const jurosAcc = soma(endiv, (d) => endivJuros(d, ctx));
   // Planilha: SUMIF PORTO + CLIENTE + FINANCIADO + PAGO - SUMIF("-LIQUIDADO")
   // (o ultimo nunca casava - removido).
   const clientePorto = ["PORTO", "CLIENTE", "FINANCIADO", "PAGO"].reduce(
@@ -127,7 +125,6 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
 
   const dolar: LinhaDashboard[] = [
     { label: "ACC", valor: acc, aba: "endividamento-nayme", ajuda: "Saldo a liquidar dos ACC." },
-    { label: "JUROS ACC", valor: jurosAcc, aba: "endividamento-nayme", ajuda: "Juros acumulados até hoje (base 360)." },
     {
       label: "CLIENTE+PORTO",
       valor: clientePorto,
