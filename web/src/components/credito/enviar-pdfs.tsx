@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FileUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import type { Entidade } from "@/lib/credito/entidade";
 
 // Limite de corpo de requisicao da Vercel e ~4,5 MB.
 const TAMANHO_MAXIMO = 4 * 1024 * 1024;
@@ -22,7 +23,7 @@ const TEXTOS = {
   },
 };
 
-export function EnviarPdfs({ periodo = "mes" }: { periodo?: "mes" | "trimestre" }) {
+export function EnviarPdfs({ periodo = "mes", entidade = "nayme" }: { periodo?: "mes" | "trimestre"; entidade?: Entidade }) {
   const router = useRouter();
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [erro, setErro] = useState("");
@@ -47,6 +48,7 @@ export function EnviarPdfs({ periodo = "mes" }: { periodo?: "mes" | "trimestre" 
       const form = new FormData();
       for (const f of arquivos) form.append("arquivos", f);
       form.append("periodo", periodo);
+      form.append("entidade", entidade);
       const res = await fetch("/api/credito/extrair", { method: "POST", body: form, signal: controller.signal });
       const texto = await res.text();
       const ultima = texto.trim().split("\n").pop() ?? "";

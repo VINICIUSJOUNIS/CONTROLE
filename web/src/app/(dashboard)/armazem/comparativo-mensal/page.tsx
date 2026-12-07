@@ -1,5 +1,6 @@
-import { ArmazemEmConstrucao } from "@/components/armazem/armazem-em-construcao";
+import { ComparativoMensalPagina } from "@/components/credito/paginas";
 
-export default function Page() {
-  return <ArmazemEmConstrucao titulo="Comparativo Mensal" />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ ano?: string }> }) {
+  const { ano } = await searchParams;
+  return <ComparativoMensalPagina entidade="armazem" ano={ano} />;
 }

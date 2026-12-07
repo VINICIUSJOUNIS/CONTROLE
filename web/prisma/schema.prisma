@@ -297,6 +297,59 @@ model AnaliseCreditoTrimestre {
   @@map("analises_credito_trimestre")
 }
 
+// Analise de Credito do Armazem (Armazens Gerais Nayme Ltda, outra empresa):
+// mesmo formato de AnaliseCredito, em tabelas proprias para nada do armazem
+// misturar com a Nayme Exportadora (orcamento, comparativos etc.).
+model AnaliseCreditoArmazem {
+  id                  String    @id @default(uuid())
+  competencia         DateTime  @unique @db.Date
+  empresa             String
+  cnpj                String
+  dataBalanco         DateTime  @db.Date
+  dataBalancoAnterior DateTime? @db.Date
+  dreTipo             String
+  dreInicio           DateTime? @db.Date
+  dreFim              DateTime  @db.Date
+  balanco             Json
+  balancoAnterior     Json?
+  dre                 Json
+  origens             Json
+  conferenciaPdf      Json
+  observacoes         Json
+  arquivos            String[]
+  documentos          String[]  @default([])
+  modeloIa            String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@map("analises_credito_armazem")
+}
+
+model AnaliseCreditoArmazemTrimestre {
+  id                  String    @id @default(uuid())
+  trimestre           String    @unique
+  empresa             String
+  cnpj                String
+  dataBalanco         DateTime  @db.Date
+  dataBalancoAnterior DateTime? @db.Date
+  dreTipo             String
+  dreInicio           DateTime? @db.Date
+  dreFim              DateTime  @db.Date
+  balanco             Json
+  balancoAnterior     Json?
+  dre                 Json
+  origens             Json
+  conferenciaPdf      Json
+  observacoes         Json
+  arquivos            String[]
+  documentos          String[]  @default([])
+  modeloIa            String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@map("analises_credito_armazem_trimestre")
+}
+
 // Controle de Despesas Fixas (Analise de Credito): contas analiticas de despesa
 // (grupo 4.2) do balancete mensal. A natureza (fixa/variavel/...) e calculada na
 // leitura por src/lib/credito/despesas.ts; aqui so o balancete e os ajustes.

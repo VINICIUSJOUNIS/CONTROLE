@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatar } from "@/lib/credito/calculos";
 import { listarRegistrosCredito, listarTrimestresCredito } from "@/lib/credito/dados";
+import { ENTIDADE, type Entidade } from "@/lib/credito/entidade";
 import { formatDate } from "@/lib/format";
 import {
   colunasMensais,
@@ -41,8 +42,19 @@ const TEXTOS: Record<Tipo, { titulo: string; subtitulo: string; nota: Record<Vis
   },
 };
 
-export async function DemonstrativoPagina({ tipo, ano, visao }: { tipo: Tipo; ano?: string; visao?: string }) {
-  const [registros, pdfsTrimestre] = await Promise.all([listarRegistrosCredito(), listarTrimestresCredito()]);
+export async function DemonstrativoPagina({
+  tipo,
+  ano,
+  visao,
+  entidade = "nayme",
+}: {
+  tipo: Tipo;
+  ano?: string;
+  visao?: string;
+  entidade?: Entidade;
+}) {
+  const base = ENTIDADE[entidade].base;
+  const [registros, pdfsTrimestre] = await Promise.all([listarRegistrosCredito(entidade), listarTrimestresCredito(entidade)]);
   const anos = Array.from(new Set([...registros, ...pdfsTrimestre].map((r) => r.competencia.slice(0, 4)))).sort();
   const anoSel = ano && anos.includes(ano) ? ano : anos[anos.length - 1];
   const visaoSel: Visao = visao === "trimestral" ? "trimestral" : "mensal";
@@ -50,8 +62,8 @@ export async function DemonstrativoPagina({ tipo, ano, visao }: { tipo: Tipo; an
 
   // Analise usa o historico inteiro (mes anterior, trimestre anterior); o filtro so escolhe as colunas.
   const doAno = (c: ColunaComparativo) => c.chave.startsWith(anoSel ?? "");
-  const trimestres = colunasTrimestrais(registros, pdfsTrimestre).filter(doAno);
-  const meses = colunasMensais(registros).filter(doAno);
+  const trimestres = colunasTrimestrais(registros, pdfsTrimestre, base).filter(doAno);
+  const meses = colunasMensais(registros, base).filter(doAno);
   const colunas =
     visaoSel === "trimestral"
       ? trimestres
@@ -62,7 +74,7 @@ export async function DemonstrativoPagina({ tipo, ano, visao }: { tipo: Tipo; an
 
   return (
     <>
-      <Topbar title={textos.titulo} subtitle={textos.subtitulo} />
+      <Topbar title={textos.titulo} subtitle={entidade === "armazem" ? textos.subtitulo.replace("Análise de Crédito", "Armazém") : textos.subtitulo} />
       <div className="space-y-4 p-6">
         <div className="flex flex-wrap gap-4">
           {anos.length > 1 && (

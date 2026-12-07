@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ErroExtracao, MODELO_IA, extrairComIa } from "@/lib/credito/extracao-ia";
 import { competenciaExtracao, salvarExtracao, salvarExtracaoTrimestre, trimestreExtracao } from "@/lib/credito/dados";
 import { salvarDocumentos } from "@/lib/credito/documentos";
+import { ENTIDADE, ehEntidade } from "@/lib/credito/entidade";
 
 export const maxDuration = 300;
 
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
 
   const form = await request.formData();
   const periodo = form.get("periodo") === "trimestre" ? "trimestre" : "mes";
+  const entidadeForm = form.get("entidade") ?? "nayme";
+  if (!ehEntidade(entidadeForm)) return Response.json({ erro: "Empresa inválida." }, { status: 400 });
+  const entidade = entidadeForm;
+  const { base, pastaDocumentos } = ENTIDADE[entidade];
   const arquivos = form.getAll("arquivos").filter((f): f is File => f instanceof File && f.size > 0);
   if (arquivos.length === 0) return Response.json({ erro: "Selecione o PDF do balanço e da DRE." }, { status: 400 });
   if (arquivos.length > 2) return Response.json({ erro: "Envie no máximo dois PDFs (balanço e DRE)." }, { status: 400 });
@@ -48,16 +53,16 @@ export async function POST(request: Request) {
             const data = extracao.dataBalanco.split("-").reverse().join("/");
             throw new ErroExtracao(`O balanço do PDF é de ${data}: o trimestre precisa fechar em março, junho, setembro ou dezembro.`);
           }
-          const documentos = await salvarDocumentos(supabase, `analise/${trimestre}`, pdfs);
-          await salvarExtracaoTrimestre(trimestre, extracao, nomes, documentos, MODELO_IA);
-          destino = `/credito/trimestre/${trimestre}`;
+          const documentos = await salvarDocumentos(supabase, `${pastaDocumentos}analise/${trimestre}`, pdfs);
+          await salvarExtracaoTrimestre(trimestre, extracao, nomes, documentos, MODELO_IA, entidade);
+          destino = `${base}/trimestre/${trimestre}`;
         } else {
           const competencia = competenciaExtracao(extracao);
-          const documentos = await salvarDocumentos(supabase, `analise/${competencia}`, pdfs);
-          await salvarExtracao(extracao, nomes, documentos, MODELO_IA);
-          destino = `/credito/${competencia}`;
+          const documentos = await salvarDocumentos(supabase, `${pastaDocumentos}analise/${competencia}`, pdfs);
+          await salvarExtracao(extracao, nomes, documentos, MODELO_IA, entidade);
+          destino = `${base}/${competencia}`;
         }
-        revalidatePath("/credito", "layout");
+        revalidatePath(base, "layout");
         controller.enqueue(encoder.encode(`\n${JSON.stringify({ destino })}`));
       } catch (e) {
         console.error("Análise de crédito:", e);

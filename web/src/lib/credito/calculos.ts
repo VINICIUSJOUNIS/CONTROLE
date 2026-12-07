@@ -18,6 +18,8 @@ import {
 
 export type RegistroCredito = {
   id: string;
+  // Regime tributario da empresa: "simples" nao provisiona IRPJ/CSLL (estao no DAS).
+  regime?: "real" | "simples";
   competencia: string; // AAAA-MM
   empresa: string;
   cnpj: string;
@@ -209,7 +211,7 @@ export type DreCalc = Dre & {
 export const ALIQUOTA_IR_CS = 0.34;
 export const ALIQUOTA_MINIMA_IR_CS = ALIQUOTA_IR_CS * 0.7;
 
-export function calcularDre(d: Dre, depreciacaoBalanco: number | null): DreCalc {
+export function calcularDre(d: Dre, depreciacaoBalanco: number | null, simples = false): DreCalc {
   const receitaLiquida = d.receitaBruta - d.deducoes;
   const lucroBruto = receitaLiquida - d.cmv;
   const despesasOperacionais =
@@ -227,7 +229,8 @@ export function calcularDre(d: Dre, depreciacaoBalanco: number | null): DreCalc 
   const lair = ebit + resultadoFinanceiro + d.resultadoNaoOperacional;
   const lucroLiquido = lair - d.irCs - d.participacoes;
   const aliquotaEfetiva = lair > 0 ? d.irCs / lair : null;
-  const irComplementar = lair > 0 && d.irCs < lair * ALIQUOTA_MINIMA_IR_CS ? lair * ALIQUOTA_IR_CS - d.irCs : 0;
+  // No Simples Nacional o IRPJ/CSLL estao no DAS (deducoes): nao ha provisao a complementar.
+  const irComplementar = !simples && lair > 0 && d.irCs < lair * ALIQUOTA_MINIMA_IR_CS ? lair * ALIQUOTA_IR_CS - d.irCs : 0;
   return {
     ...d,
     receitaLiquida,
@@ -339,14 +342,15 @@ export function analisar(registro: RegistroCredito, historico: RegistroCredito[]
     meses,
     mensal: custom ? true : !!mesIsolado,
   };
-  const d = calcularDre(dreBase, deprecBalanco !== null && deprecBalanco > 0 ? (custom ? deprecBalanco : deprecBalanco * meses) : null);
+  const simples = registro.regime === "simples";
+  const d = calcularDre(dreBase, deprecBalanco !== null && deprecBalanco > 0 ? (custom ? deprecBalanco : deprecBalanco * meses) : null, simples);
   const dreAntMes = custom ? custom.dreAnterior : regAnt ? dreDoMes(regAnt.competencia, porComp) : null;
   const dAnt = custom
     ? dreAntMes
-      ? calcularDre(dreAntMes, custom.depreciacaoAnterior)
+      ? calcularDre(dreAntMes, custom.depreciacaoAnterior, simples)
       : null
     : dreAntMes && regAnt
-      ? calcularDre(dreAntMes, depreciacaoDoMes(regAnt.competencia, porComp))
+      ? calcularDre(dreAntMes, depreciacaoDoMes(regAnt.competencia, porComp), simples)
       : null;
 
   // EBITDA dos ultimos 12 meses quando houver 12 meses seguidos; senao anualizado.
@@ -1068,13 +1072,14 @@ export function analisar(registro: RegistroCredito, historico: RegistroCredito[]
         { rotulo: "IR/CSLL complementar estimado", valor: d.irComplementar },
         { rotulo: "= Lucro líquido ajustado", valor: d.lucroAjustado },
       ],
-      leitura:
-        d.aliquotaEfetiva === null
+      leitura: simples
+        ? "Empresa do Simples Nacional: o IRPJ e a CSLL estão dentro do DAS, lançado nas deduções da receita. Não há provisão separada de IR/CSLL nem imposto complementar a estimar."
+        : d.aliquotaEfetiva === null
           ? "Sem lucro antes do IR no período."
           : d.irComplementar > 0
             ? `A provisão de ${brl(d.irCs)} é só ${pct(d.aliquotaEfetiva)} do lucro antes do IR - abaixo do mínimo legal de 23,8%. Provavelmente o imposto só é provisionado no fechamento trimestral/anual, ou o valor lançado é apenas compensação de IRRF. Com IR/CSLL de 34% o lucro do período seria ${brl(d.lucroAjustado)} (−${brl(d.irComplementar)}). Confirmar com a contabilidade.`
             : `Alíquota efetiva de ${pct(d.aliquotaEfetiva)}, compatível com o lucro real.`,
-      tom: d.aliquotaEfetiva === null ? "neutro" : d.irComplementar > 0 ? "ruim" : "bom",
+      tom: simples || d.aliquotaEfetiva === null ? "neutro" : d.irComplementar > 0 ? "ruim" : "bom",
     }),
     ind({
       chave: "evolucaoVendas",

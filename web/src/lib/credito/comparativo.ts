@@ -35,7 +35,7 @@ export type LinhaComparativo = {
 
 // ------------------------------------------------------------------- Meses
 
-export function colunasMensais(registros: RegistroCredito[]): ColunaComparativo[] {
+export function colunasMensais(registros: RegistroCredito[], base = "/credito"): ColunaComparativo[] {
   return registros.map((r) => {
     const analise = analisar(r, registros);
     return {
@@ -43,7 +43,7 @@ export function colunasMensais(registros: RegistroCredito[]): ColunaComparativo[
       rotulo: rotuloCompetencia(r.competencia),
       detalhe: analise.periodo.mensal ? "mês isolado" : analise.periodo.descricao,
       parcial: !analise.periodo.mensal,
-      href: `/credito/${r.competencia}`,
+      href: `${base}/${r.competencia}`,
       analise,
     };
   });
@@ -91,7 +91,7 @@ function acumularTrimestre(tri: string, porComp: Map<string, RegistroCredito>): 
 
 // Coluna do trimestre: o PDF do trimestre acumulado quando foi enviado; senao a
 // soma dos meses incluidos (parcial se faltar mes).
-export function colunasTrimestrais(registros: RegistroCredito[], pdfs: RegistroTrimestre[] = []): ColunaComparativo[] {
+export function colunasTrimestrais(registros: RegistroCredito[], pdfs: RegistroTrimestre[] = [], base = "/credito"): ColunaComparativo[] {
   const porComp = new Map(registros.map((r) => [r.competencia, r]));
   const trimestres = Array.from(new Set([...registros.map((r) => trimestreDe(r.competencia)), ...pdfs.map((p) => p.trimestre)])).sort();
 
@@ -106,7 +106,7 @@ export function colunasTrimestrais(registros: RegistroCredito[], pdfs: RegistroT
           rotulo: rotuloTrimestre(tri),
           detalhe: meses === 3 ? "PDF do trimestre" : `PDF: DRE de ${meses} meses`,
           parcial: meses !== 3,
-          href: `/credito/trimestre/${tri}`,
+          href: `${base}/trimestre/${tri}`,
           analise,
         },
       ];

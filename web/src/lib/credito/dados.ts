@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { CAMPOS_BALANCO, CAMPOS_DRE, type Balanco, type Dre, type DreTipo, type Origens } from "./campos";
 import type { RegistroCredito } from "./calculos";
 import type { Extracao } from "./extracao-schema";
+import { ENTIDADE, type Entidade } from "./entidade";
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -12,8 +13,9 @@ const completar = <T,>(valores: unknown, chaves: readonly { chave: string }[]) =
 type Linha = Awaited<ReturnType<typeof prisma.analiseCreditoTrimestre.findMany>>[number];
 
 // Campos comuns aos registros do mes e do trimestre. competencia = mes da data do balanco.
-const paraRegistro = (r: Omit<Linha, "trimestre">): RegistroCredito => ({
+const paraRegistro = (r: Omit<Linha, "trimestre">, entidade: Entidade): RegistroCredito => ({
   id: r.id,
+  regime: ENTIDADE[entidade].regime,
   competencia: iso(r.dataBalanco)!.slice(0, 7),
   empresa: r.empresa,
   cnpj: r.cnpj,
@@ -32,19 +34,27 @@ const paraRegistro = (r: Omit<Linha, "trimestre">): RegistroCredito => ({
   documentos: r.documentos,
 });
 
+// Tabelas de cada empresa (mesmo formato; o tipo e o da Nayme).
+const tabelaMes = (e: Entidade) => (e === "armazem" ? prisma.analiseCreditoArmazem : prisma.analiseCredito) as typeof prisma.analiseCredito;
+const tabelaTrimestre = (e: Entidade) =>
+  (e === "armazem" ? prisma.analiseCreditoArmazemTrimestre : prisma.analiseCreditoTrimestre) as typeof prisma.analiseCreditoTrimestre;
+
 // Todos os meses cadastrados, do mais antigo para o mais recente.
-export async function listarRegistrosCredito(): Promise<RegistroCredito[]> {
-  const rows = await prisma.analiseCredito.findMany({ orderBy: { competencia: "asc" } });
-  return rows.map((r) => ({ ...paraRegistro(r), competencia: iso(r.competencia)!.slice(0, 7) }));
+export async function listarRegistrosCredito(entidade: Entidade = "nayme"): Promise<RegistroCredito[]> {
+  const rows = await tabelaMes(entidade).findMany({ orderBy: { competencia: "asc" } });
+  return rows.map((r) => ({ ...paraRegistro(r, entidade), competencia: iso(r.competencia)!.slice(0, 7) }));
 }
 
 // Trimestres enviados com PDF proprio (balanco e DRE do trimestre acumulado).
 export type RegistroTrimestre = RegistroCredito & { trimestre: string };
 
-export async function listarTrimestresCredito(): Promise<RegistroTrimestre[]> {
-  const rows = await prisma.analiseCreditoTrimestre.findMany({ orderBy: { trimestre: "asc" } });
-  return rows.map((r) => ({ ...paraRegistro(r), trimestre: r.trimestre }));
+export async function listarTrimestresCredito(entidade: Entidade = "nayme"): Promise<RegistroTrimestre[]> {
+  const rows = await tabelaTrimestre(entidade).findMany({ orderBy: { trimestre: "asc" } });
+  return rows.map((r) => ({ ...paraRegistro(r, entidade), trimestre: r.trimestre }));
 }
+
+export const excluirRegistroMes = (id: string, entidade: Entidade) => tabelaMes(entidade).delete({ where: { id } });
+export const excluirRegistroTrimestre = (id: string, entidade: Entidade) => tabelaTrimestre(entidade).delete({ where: { id } });
 
 // Grava (ou substitui) o mes do balanco extraido. A competencia e o mes da data do balanco.
 export const competenciaExtracao = (e: Extracao) => e.dataBalanco.slice(0, 7);
@@ -74,13 +84,20 @@ const dadosExtracao = (e: Extracao, arquivos: string[], documentos: string[], mo
   modeloIa,
 });
 
-export async function salvarExtracao(e: Extracao, arquivos: string[], documentos: string[], modeloIa: string) {
+export async function salvarExtracao(e: Extracao, arquivos: string[], documentos: string[], modeloIa: string, entidade: Entidade = "nayme") {
   const competencia = new Date(`${competenciaExtracao(e)}-01T00:00:00Z`);
   const data = dadosExtracao(e, arquivos, documentos, modeloIa);
-  return prisma.analiseCredito.upsert({ where: { competencia }, update: data, create: { competencia, ...data } });
+  return tabelaMes(entidade).upsert({ where: { competencia }, update: data, create: { competencia, ...data } });
 }
 
-export async function salvarExtracaoTrimestre(trimestre: string, e: Extracao, arquivos: string[], documentos: string[], modeloIa: string) {
+export async function salvarExtracaoTrimestre(
+  trimestre: string,
+  e: Extracao,
+  arquivos: string[],
+  documentos: string[],
+  modeloIa: string,
+  entidade: Entidade = "nayme"
+) {
   const data = dadosExtracao(e, arquivos, documentos, modeloIa);
-  return prisma.analiseCreditoTrimestre.upsert({ where: { trimestre }, update: data, create: { trimestre, ...data } });
+  return tabelaTrimestre(entidade).upsert({ where: { trimestre }, update: data, create: { trimestre, ...data } });
 }

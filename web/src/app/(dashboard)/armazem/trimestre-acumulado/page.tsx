@@ -1,5 +1,5 @@
-import { ArmazemEmConstrucao } from "@/components/armazem/armazem-em-construcao";
+import { TrimestreAcumuladoPagina } from "@/components/credito/paginas";
 
 export default function Page() {
-  return <ArmazemEmConstrucao titulo="Trimestre Acumulado" />;
+  return <TrimestreAcumuladoPagina entidade="armazem" />;
 }

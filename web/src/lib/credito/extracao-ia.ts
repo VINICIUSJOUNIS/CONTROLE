@@ -38,7 +38,9 @@ REGRAS:
 6. Em "origens", para cada campo diferente de zero (balanço atual e DRE), liste as contas do PDF que o compõem com código de classificação, descrição e valor com o sinal usado no campo. Use a conta sintética mais agregada que componha o campo inteiro; detalhe contas analíticas só quando o campo usar parte de um grupo. A soma das contas deve dar o valor do campo.
 7. Em "conferenciaPdf", copie do PDF o total do ativo, o total do passivo + PL, o total do ativo anterior (ou null) e o lucro líquido do período da DRE.
 8. Em "observacoes", explique em português, de forma objetiva, cada reclassificação relevante que um analista de crédito precisa saber (sobregiro compensado em bancos, variação cambial reclassificada, contas redutoras atípicas, transações com partes relacionadas, ajustes de exercícios anteriores, depreciação não destacada etc.).
-9. Datas no formato AAAA-MM-DD. Não invente valores: conta inexistente é 0.`;
+9. Datas no formato AAAA-MM-DD. Não invente valores: conta inexistente é 0.
+10. Armazém geral: mercadorias de terceiros em depósito (estoque de terceiros) e a obrigação de mesmo valor com os depositantes (mercadorias armazenadas de clientes) não são ativo nem passivo da empresa. Deixe as duas fora dos campos, subtraia esse valor dos totais em "conferenciaPdf" e explique em "observacoes".
+11. Empresa do Simples Nacional: o DAS (impostos sobre vendas e serviços) vai em deducoes e irCs é 0, pois o IRPJ e a CSLL estão dentro do DAS.`;
 
 function motivoErro(e: unknown) {
   if (e instanceof Anthropic.AuthenticationError) return "Chave ANTHROPIC_API_KEY inválida - confira o valor na Vercel.";
