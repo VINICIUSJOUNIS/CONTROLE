@@ -662,8 +662,6 @@ const camposBolsa: Campo[] = [
   { key: "corretora", label: "CORRETORA", tipo: "texto", sugestoes: true, sugestoesFixas: ["HEDGEPOINT", "MAREX", "STONEX"] },
   { key: "kc", label: "KC", tipo: "texto", sugestoes: true, obrigatorio: true, ajuda: "Ex.: KCZ6" },
   { key: "status", label: "STATUS", tipo: "opcao", opcoes: STATUS_COMPRA_VENDA, obrigatorio: true },
-  { key: "opcao", label: "OPÇÃO (vencimento)", tipo: "texto", sugestoes: true },
-  { key: "posicao", label: "STATUS POSIÇÃO", tipo: "opcao", opcoes: ["SHORT", "LONG"] },
 ];
 
 function validarBolsa(d: Dados) {
@@ -705,8 +703,6 @@ const bolsaNy: AbaConfig = {
     "corretora",
     "kc",
     "status",
-    "opcao",
-    "posicao",
     "usdFechamento",
     "valorAjustado",
     "ajusteDiario",
@@ -714,7 +710,7 @@ const bolsaNy: AbaConfig = {
   ],
   totais: ["lotes", "sacas", "totalUsd"],
   filtroStatus: "status",
-  padrao: (ctx) => ({ data: ctx.hoje, posicao: "SHORT" }),
+  padrao: (ctx) => ({ data: ctx.hoje }),
   validar: validarBolsa,
   alerta: alertaBolsa,
   indicadores: (rows, ctx) => {
