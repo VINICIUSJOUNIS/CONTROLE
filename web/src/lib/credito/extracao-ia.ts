@@ -6,10 +6,18 @@ import { extracaoJsonSchema, extracaoSchema, normalizarRespostaIa, type Extracao
 
 export const MODELO_IA = "claude-opus-5-5";
 
-// A chave da Anthropic cadastrada e de organizacao (sem workspace): a API exige
-// o cabecalho anthropic-workspace-id. O ID nao e segredo; pode ser trocado pela
-// variavel ANTHROPIC_WORKSPACE_ID na Vercel.
-const WORKSPACE_ID = process.env.ANTHROPIC_WORKSPACE_ID?.trim() || "wrkspc_01EMEck1JehNq3HA2d1qT88Z";
+// Chave de organizacao (sem workspace) exige o cabecalho anthropic-workspace-id;
+// chave de workspace dispensa. Com ANTHROPIC_WORKSPACE_ID na Vercel usa so ele;
+// sem a variavel tenta sem cabecalho e, se a API recusar, com o workspace antigo.
+const WORKSPACE_PADRAO = "wrkspc_01EMEck1JehNq3HA2d1qT88Z";
+const workspaces = (): (string | undefined)[] => {
+  const env = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
+  return env ? [env] : [undefined, WORKSPACE_PADRAO];
+};
+// Recusa que pode ser so do cabecalho de workspace (vale tentar a proxima opcao).
+const recusaDeWorkspace = (e: unknown) =>
+  e instanceof Anthropic.AuthenticationError ||
+  ((e instanceof Anthropic.BadRequestError || e instanceof Anthropic.PermissionDeniedError) && /workspace/i.test(e.message));
 
 const listaCampos = () => {
   const balanco = CAMPOS_BALANCO.map((c) => `- ${c.chave} (${ROTULO_GRUPO[c.grupo]} / ${c.rotulo}): ${c.regra}`).join("\n");
@@ -53,7 +61,6 @@ export async function lerPdfsComIa(
 ): Promise<unknown> {
   const chave = process.env.ANTHROPIC_API_KEY?.trim();
   if (!chave) throw new ErroExtracao("ANTHROPIC_API_KEY não configurada.");
-  const client = new Anthropic({ apiKey: chave, defaultHeaders: { "anthropic-workspace-id": WORKSPACE_ID } });
 
   const content: Anthropic.ContentBlockParam[] = [
     ...pdfs.map(
@@ -76,23 +83,35 @@ export async function lerPdfsComIa(
     output_config: { effort: "medium", format: { type: "json_schema", schema } },
   };
 
-  let final: Anthropic.Message;
-  try {
+  const chamar = async (client: Anthropic): Promise<Anthropic.Message> => {
     try {
       // Fallback do servidor: se o modelo recusar, outro modelo refaz na mesma chamada.
       const stream = client.beta.messages.stream(
         { ...base, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } as unknown as Anthropic.Beta.Messages.MessageCreateParamsStreaming,
         { signal }
       );
-      final = (await stream.finalMessage()) as unknown as Anthropic.Message;
+      return (await stream.finalMessage()) as unknown as Anthropic.Message;
     } catch (e) {
-      if (!(e instanceof Anthropic.BadRequestError)) throw e;
+      if (!(e instanceof Anthropic.BadRequestError) || recusaDeWorkspace(e)) throw e;
       console.error("Analise de credito: refazendo sem fallback -", e.message);
-      final = await client.messages.stream(base as unknown as Anthropic.MessageStreamParams, { signal }).finalMessage();
+      return client.messages.stream(base as unknown as Anthropic.MessageStreamParams, { signal }).finalMessage();
     }
-  } catch (e) {
-    throw new ErroExtracao(motivoErro(e));
+  };
+
+  let final: Anthropic.Message | undefined;
+  let erro: unknown;
+  for (const ws of workspaces()) {
+    const client = new Anthropic({ apiKey: chave, defaultHeaders: ws ? { "anthropic-workspace-id": ws } : undefined });
+    try {
+      final = await chamar(client);
+      break;
+    } catch (e) {
+      erro = e;
+      if (!recusaDeWorkspace(e)) break;
+      console.error(`Analise de credito: chave recusada ${ws ? `com workspace ${ws}` : "sem workspace"} -`, e instanceof Error ? e.message : e);
+    }
   }
+  if (!final) throw new ErroExtracao(motivoErro(erro));
 
   if (final.stop_reason === "refusal") throw new ErroExtracao("A IA recusou a leitura do documento.");
   if (final.stop_reason === "max_tokens") throw new ErroExtracao("A resposta da IA passou do limite de tamanho.");
