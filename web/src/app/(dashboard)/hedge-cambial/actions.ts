@@ -2,7 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { CADASTROS, Dados, getAbaConfig, HEDGE_ABAS, normalizarDados } from "@/lib/hedge-cambial/config";
+import {
+  aplicarFixacaoParcial,
+  CADASTROS,
+  Dados,
+  FixacaoParcial,
+  getAbaConfig,
+  HEDGE_ABAS,
+  normalizarDados,
+} from "@/lib/hedge-cambial/config";
 import { abaDoCadastro, getCadastro, getCadastrosDaAba, PARAMETROS } from "@/lib/hedge-cambial/data";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -26,6 +34,21 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
     const ultimo = await prisma.hedgeRegistro.aggregate({ where: { aba }, _max: { ordem: true } });
     await prisma.hedgeRegistro.create({ data: { aba, ordem: (ultimo._max.ordem ?? 0) + 1, dados: r.dados } });
   }
+  revalidar(aba);
+  return { ok: true };
+}
+
+// Fixacao parcial de um cafe a fixar: a conta e refeita aqui sobre o registro gravado.
+export async function fixarParcial(id: string, f: FixacaoParcial): Promise<Resultado> {
+  const aba = "cafes-a-fixar-nayme";
+  const config = getAbaConfig(aba)!;
+  const atual = await prisma.hedgeRegistro.findUnique({ where: { id } });
+  if (!atual || atual.aba !== aba) return { ok: false, erro: "Lançamento não encontrado." };
+  const novo = aplicarFixacaoParcial(atual.dados as Dados, f);
+  if ("erro" in novo) return { ok: false, erro: novo.erro };
+  const r = normalizarDados(config, novo.dados, await getCadastrosDaAba(config), atual.dados as Dados);
+  if ("erro" in r) return { ok: false, erro: r.erro };
+  await prisma.hedgeRegistro.update({ where: { id }, data: { dados: r.dados } });
   revalidar(aba);
   return { ok: true };
 }

@@ -809,6 +809,51 @@ export function aFixarSaldo(d: Dados) {
   return n0(d, "qtdAFixar") + n0(d, "fixadas"); // Planilha: D=B+C
 }
 
+export type FixacaoParcial = { data: string; sacas: number; valorSaca: number; ny: number | null; dolar: number | null };
+
+// Media ponderada pelas sacas: o que ja estava fixado (peso = fixadas antes) com a fixacao nova.
+function mediaPonderada(antes: number | null, pesoAntes: number, novo: number | null, pesoNovo: number) {
+  if (novo === null) return antes;
+  if (antes === null || !antes || pesoAntes <= 0) return novo;
+  return Math.round(((antes * pesoAntes + novo * pesoNovo) / (pesoAntes + pesoNovo)) * 10000) / 10000;
+}
+
+const brData = (iso: string) => iso.split("-").reverse().join("/");
+const br = (v: number, casas = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+// Fixacao parcial de um cafe a fixar: soma as sacas em FIXADAS, VR. SACA / NY / DOLAR viram a media
+// ponderada do que ja foi fixado, guarda a fixacao no historico e marca FIXADO quando o saldo zera.
+export function aplicarFixacaoParcial(d: Dados, f: FixacaoParcial): { dados: Dados } | { erro: string } {
+  const saldo = aFixarSaldo(d);
+  if (txt(d, "status") !== "A FIXAR") return { erro: "Só cafés com status A FIXAR." };
+  if (saldo >= -0.005) return { erro: "Não há saldo a fixar." };
+  if (!f.data) return { erro: "Informe a data da fixação." };
+  if (!(f.sacas > 0)) return { erro: "Informe as sacas a fixar (positivo)." };
+  if (f.sacas > -saldo + 0.005) return { erro: `Sacas acima do saldo a fixar (${br(-saldo)}).` };
+  if (!(f.valorSaca > 0)) return { erro: "Informe o valor da saca." };
+  const fixAntes = Math.max(0, n0(d, "fixadas"));
+  const fixadas = Math.round((fixAntes + f.sacas) * 1000) / 1000;
+  const novoSaldo = n0(d, "qtdAFixar") + fixadas;
+  const linha =
+    `${brData(f.data)}: ${br(f.sacas)} sc a R$ ${br(f.valorSaca)}` +
+    (f.ny ? ` | NY ${br(f.ny)}` : "") +
+    (f.dolar ? ` | dólar ${br(f.dolar, 4)}` : "");
+  const hist = txt(d, "fixacoes");
+  return {
+    dados: {
+      ...d,
+      fixadas,
+      valorSaca: mediaPonderada(num(d, "valorSaca"), fixAntes, f.valorSaca, f.sacas),
+      ny: mediaPonderada(num(d, "ny"), fixAntes, f.ny, f.sacas),
+      dolar: mediaPonderada(num(d, "dolar"), fixAntes, f.dolar, f.sacas),
+      dataFixacao: f.data,
+      status: Math.abs(novoSaldo) < 0.005 ? "FIXADO" : "A FIXAR",
+      fixacoes: hist ? `${hist}
+${linha}` : linha,
+    },
+  };
+}
+
 const cafesAFixar: AbaConfig = {
   slug: "cafes-a-fixar-nayme",
   label: "",
@@ -834,6 +879,13 @@ const cafesAFixar: AbaConfig = {
     { key: "dataFixacao", label: "DATA FIXAÇÃO", tipo: "data" },
     { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A FIXAR", "FIXADO"], obrigatorio: true },
     { key: "adto", label: "ADTO", tipo: "texto" },
+    {
+      key: "fixacoes",
+      label: "HISTÓRICO DE FIXAÇÕES",
+      tipo: "texto",
+      multilinha: true,
+      ajuda: "Preenchido pelo botão Fixar parcial (uma fixação por linha).",
+    },
   ],
   calculados: [
     { key: "saldo", label: "SALDO A FIXAR", formato: "sacas", calc: aFixarSaldo },

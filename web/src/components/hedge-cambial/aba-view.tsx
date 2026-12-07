@@ -2,19 +2,31 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowUp, Download, Filter, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Download, Filter, HandCoins, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
-import { CADASTROS, Campo, Ctx, Dados, Formato, getAbaConfig, Registro } from "@/lib/hedge-cambial/config";
+import {
+  aFixarSaldo,
+  aplicarFixacaoParcial,
+  CADASTROS,
+  Campo,
+  Ctx,
+  Dados,
+  Formato,
+  getAbaConfig,
+  Registro,
+  txt,
+} from "@/lib/hedge-cambial/config";
 import { formatarValor } from "@/lib/hedge-cambial/formatar";
 import { baixarCsv, imprimirRelatorio, TabelaRelatorio } from "@/lib/hedge-cambial/relatorio";
 import {
   adicionarItemCadastro,
   excluirItemCadastro,
   excluirRegistro,
+  fixarParcial,
   salvarRegistro,
 } from "@/app/(dashboard)/hedge-cambial/actions";
 
@@ -97,6 +109,10 @@ export function HedgeAbaView({
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [form, setForm] = useState<Form>({});
   const [erro, setErro] = useState<string | null>(null);
+  // Fixacao parcial (Cafes a fixar).
+  const [fixando, setFixando] = useState<Registro | null>(null);
+  const [fix, setFix] = useState({ data: "", sacas: "", valorSaca: "", ny: "", dolar: "" });
+  const [erroFix, setErroFix] = useState<string | null>(null);
   // Cadastros (ex.: corretoras): itens incluidos nesta tela aparecem na hora,
   // antes de a pagina recarregar a lista do servidor.
   const [incluidos, setIncluidos] = useState<Record<string, string[]>>({});
@@ -458,6 +474,47 @@ export function HedgeAbaView({
     });
   }
 
+  const podeFixar = (d: Dados) => slug === "cafes-a-fixar-nayme" && txt(d, "status") === "A FIXAR" && aFixarSaldo(d) < -0.005;
+
+  function abrirFixacao(reg: Registro) {
+    setFixando(reg);
+    setFix({
+      data: ctx.hoje,
+      sacas: String(Math.round(-aFixarSaldo(reg.dados) * 1000) / 1000).replace(".", ","),
+      valorSaca: "",
+      ny: ctx.ny ? String(ctx.ny).replace(".", ",") : "",
+      dolar: ctx.dolar ? String(ctx.dolar).replace(".", ",") : "",
+    });
+    setErroFix(null);
+    setAberto(false);
+  }
+
+  const fixacao = {
+    data: fix.data,
+    sacas: lerNumero(fix.sacas, "sacas") ?? 0,
+    valorSaca: lerNumero(fix.valorSaca, "brl") ?? 0,
+    ny: lerNumero(fix.ny, "centlb"),
+    dolar: lerNumero(fix.dolar, "num4"),
+  };
+  const previaFix = fixando ? aplicarFixacaoParcial(fixando.dados, fixacao) : null;
+
+  function confirmarFixacao() {
+    if (!fixando) return;
+    if (previaFix && "erro" in previaFix) {
+      setErroFix(previaFix.erro);
+      return;
+    }
+    startTransition(async () => {
+      const r = await fixarParcial(fixando.id, fixacao);
+      if (!r.ok) {
+        setErroFix(r.erro);
+        return;
+      }
+      setFixando(null);
+      router.refresh();
+    });
+  }
+
   function excluir(reg: Registro) {
     if (!window.confirm("Excluir este lançamento? Esta ação não pode ser desfeita.")) return;
     startTransition(async () => {
@@ -783,6 +840,11 @@ export function HedgeAbaView({
                     );
                   })}
                   <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    {podeFixar(l.reg.dados) && (
+                      <button className="rounded p-1 text-primary hover:bg-border/60" title="Fixar parcial" onClick={() => abrirFixacao(l.reg)}>
+                        <HandCoins size={13} />
+                      </button>
+                    )}
                     <button className="rounded p-1 hover:bg-border/60" title="Editar" onClick={() => abrirEdicao(l.reg)}>
                       <Pencil size={13} />
                     </button>
@@ -1019,6 +1081,14 @@ export function HedgeAbaView({
           )}
           {erro && <p className="mt-3 text-sm text-danger">{erro}</p>}
           <div className="mt-4 flex justify-end gap-2">
+            {editandoId && (() => {
+              const reg = registros.find((r) => r.id === editandoId);
+              return reg && podeFixar(reg.dados) ? (
+                <Button variant="outline" className="mr-auto" onClick={() => abrirFixacao(reg)}>
+                  <HandCoins size={14} /> Fixar parcial
+                </Button>
+              ) : null;
+            })()}
             <Button variant="outline" onClick={() => setAberto(false)}>
               Cancelar
             </Button>
@@ -1027,6 +1097,78 @@ export function HedgeAbaView({
             </Button>
           </div>
         </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!fixando} onOpenChange={(o) => !o && setFixando(null)}>
+        {fixando && (
+          <DialogContent title="Fixar parcial" className="max-w-xl">
+            <p className="mb-3 text-sm text-muted">
+              {txt(fixando.dados, "produtor")}
+              {txt(fixando.dados, "ordemCompra") && ` · ${txt(fixando.dados, "ordemCompra")}`} · saldo a fixar{" "}
+              <span className="font-semibold text-foreground">{formatarValor(aFixarSaldo(fixando.dados), "sacas")}</span> sc
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label>
+                  DATA FIXAÇÃO<span className="text-danger"> *</span>
+                </Label>
+                <Input type="date" value={fix.data} onChange={(e) => setFix({ ...fix, data: e.target.value })} />
+              </div>
+              <div>
+                <Label>
+                  SACAS A FIXAR<span className="text-danger"> *</span>
+                </Label>
+                <Input value={fix.sacas} onChange={(e) => setFix({ ...fix, sacas: e.target.value })} />
+                <p className="mt-1 text-[11px] text-muted">Positivo, até o saldo a fixar.</p>
+              </div>
+              <div>
+                <Label>
+                  VR. SACA R$<span className="text-danger"> *</span>
+                </Label>
+                <Input value={fix.valorSaca} onChange={(e) => setFix({ ...fix, valorSaca: e.target.value })} />
+              </div>
+              <div>
+                <Label>NY (C/LB)</Label>
+                <Input value={fix.ny} onChange={(e) => setFix({ ...fix, ny: e.target.value })} />
+              </div>
+              <div>
+                <Label>DÓLAR</Label>
+                <Input value={fix.dolar} onChange={(e) => setFix({ ...fix, dolar: e.target.value })} />
+              </div>
+            </div>
+            {previaFix && "dados" in previaFix && (
+              <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-border p-3 text-xs sm:grid-cols-4">
+                <div>
+                  <p className="text-muted">FIXADAS</p>
+                  <p className="font-semibold">
+                    {formatarValor(Number(fixando.dados.fixadas ?? 0), "sacas")} → {formatarValor(Number(previaFix.dados.fixadas), "sacas")}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted">SALDO A FIXAR</p>
+                  <p className="font-semibold">{formatarValor(aFixarSaldo(previaFix.dados), "sacas")}</p>
+                </div>
+                <div>
+                  <p className="text-muted">VR. SACA (MÉDIO)</p>
+                  <p className="font-semibold">{formatarValor(Number(previaFix.dados.valorSaca ?? 0), "brl")}</p>
+                </div>
+                <div>
+                  <p className="text-muted">STATUS</p>
+                  <p className="font-semibold">{String(previaFix.dados.status)}</p>
+                </div>
+              </div>
+            )}
+            {erroFix && <p className="mt-3 text-sm text-danger">{erroFix}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setFixando(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={confirmarFixacao} disabled={pending}>
+                {pending ? "Salvando..." : "Confirmar fixação"}
+              </Button>
+            </div>
+          </DialogContent>
+        )}
       </Dialog>
     </div>
   );
