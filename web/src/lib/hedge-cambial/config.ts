@@ -685,9 +685,6 @@ const bolsaNy: AbaConfig = {
   descricao: "Operações de futuros de café na ICE NY (KC). A soma das sacas e a posição em bolsa.",
   campos: [
     ...camposBolsa,
-    { key: "usdFechamento", label: "US$ FECHAMENTO", tipo: "texto" },
-    { key: "valorAjustado", label: "VALOR AJUSTADO", tipo: "texto" },
-    { key: "ajusteDiario", label: "VALOR AJUSTE DIÁRIO", tipo: "texto" },
     { key: "observacao", label: "OBSERVAÇÕES ADICIONAIS", tipo: "texto", multilinha: true },
   ],
   calculados: [
@@ -703,9 +700,6 @@ const bolsaNy: AbaConfig = {
     "corretora",
     "kc",
     "status",
-    "usdFechamento",
-    "valorAjustado",
-    "ajusteDiario",
     "observacao",
   ],
   totais: ["lotes", "sacas", "totalUsd"],
