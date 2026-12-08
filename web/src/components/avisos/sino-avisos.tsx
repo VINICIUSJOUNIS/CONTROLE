@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -29,26 +29,32 @@ function porVencimento(lista: AvisoNdf[]) {
 const botao =
   "relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card/60 transition-colors hover:border-primary/40 hover:bg-accent-soft";
 
-// Sino do topo: abre um painel com os avisos (NET a zerar e NDFs a vencer).
-export function SinoAvisos({ avisos }: { avisos: Avisos | null }) {
-  const [aberto, setAberto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const painel = useRef<HTMLElement>(null);
+// Coluna de avisos fixa: aberta/fechada fica guardado no navegador e vale
+// para todas as telas (so fecha no X ou no sino).
+const CHAVE = "avisos-coluna-fixa";
+const ouvintes = new Set<() => void>();
+const lerFixo = () => localStorage.getItem(CHAVE) === "1";
+function gravarFixo(v: boolean) {
+  localStorage.setItem(CHAVE, v ? "1" : "0");
+  ouvintes.forEach((f) => f());
+}
+function assinar(f: () => void) {
+  ouvintes.add(f);
+  return () => {
+    ouvintes.delete(f);
+  };
+}
 
+// Sino do topo: abre/fecha a coluna fixa de avisos (NET a zerar e NDFs a vencer).
+export function SinoAvisos({ avisos }: { avisos: Avisos | null }) {
+  const aberto = useSyncExternalStore(assinar, lerFixo, () => false);
+  const setAberto = (v: boolean | ((x: boolean) => boolean)) =>
+    gravarFixo(typeof v === "function" ? v(aberto) : v);
+
+  // Abre espaco a direita para a coluna nao cobrir a tela (ver globals.css).
   useEffect(() => {
-    if (!aberto) return;
-    const fora = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (ref.current?.contains(t) || painel.current?.contains(t)) return;
-      setAberto(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
-    document.addEventListener("mousedown", fora);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", fora);
-      document.removeEventListener("keydown", esc);
-    };
+    document.body.classList.toggle("avisos-abertos", aberto);
+    return () => document.body.classList.remove("avisos-abertos");
   }, [aberto]);
 
   const total = avisos?.total ?? 0;
@@ -57,7 +63,7 @@ export function SinoAvisos({ avisos }: { avisos: Avisos | null }) {
   const vencidas = porVencimento(avisos?.vencidas ?? []);
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <button
         type="button"
         onClick={() => setAberto((v) => !v)}
@@ -75,10 +81,7 @@ export function SinoAvisos({ avisos }: { avisos: Avisos | null }) {
 
       {aberto &&
         createPortal(
-          <aside
-            ref={painel}
-            className="fixed bottom-0 right-0 top-14 z-50 flex w-[420px] max-w-full flex-col border-l border-border bg-background/95 shadow-2xl backdrop-blur-xl"
-          >
+          <aside className="coluna-avisos fixed bottom-0 right-0 top-14 print:hidden z-50 flex w-[420px] max-w-full flex-col border-l border-border bg-background/95 shadow-2xl backdrop-blur-xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <span className="flex items-center gap-2 text-sm font-semibold">
                 <Bell size={16} className="text-primary" /> Avisos

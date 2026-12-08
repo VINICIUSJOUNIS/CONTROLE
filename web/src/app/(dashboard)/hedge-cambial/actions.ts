@@ -11,6 +11,7 @@ import {
   HEDGE_ABAS,
   normalizarDados,
 } from "@/lib/hedge-cambial/config";
+import { ABA_COMPRAS, ABA_ESTOQUE, CAMPO_ORIGEM, sincronizarEntregaEstoque } from "@/lib/hedge-cambial/entregas";
 import { abaDoCadastro, getCadastro, getCadastrosDaAba, PARAMETROS } from "@/lib/hedge-cambial/data";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -28,11 +29,20 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
   const r = normalizarDados(config, entrada, await getCadastrosDaAba(config), atual?.dados as Dados | undefined);
   if ("erro" in r) return { ok: false, erro: r.erro };
 
+  // Linha do estoque gerada por uma compra entregue: mantem o vinculo ao editar.
+  const origem = (atual?.dados as Dados | undefined)?.[CAMPO_ORIGEM];
+  if (origem) r.dados[CAMPO_ORIGEM] = origem;
+
+  let salvoId = id;
   if (id) {
     await prisma.hedgeRegistro.update({ where: { id }, data: { dados: r.dados } });
   } else {
     const ultimo = await prisma.hedgeRegistro.aggregate({ where: { aba }, _max: { ordem: true } });
-    await prisma.hedgeRegistro.create({ data: { aba, ordem: (ultimo._max.ordem ?? 0) + 1, dados: r.dados } });
+    salvoId = (await prisma.hedgeRegistro.create({ data: { aba, ordem: (ultimo._max.ordem ?? 0) + 1, dados: r.dados } })).id;
+  }
+  if (aba === ABA_COMPRAS && salvoId) {
+    await sincronizarEntregaEstoque(salvoId);
+    revalidar(ABA_ESTOQUE);
   }
   revalidar(aba);
   return { ok: true };
@@ -57,6 +67,10 @@ export async function excluirRegistro(aba: string, id: string): Promise<Resultad
   const atual = await prisma.hedgeRegistro.findUnique({ where: { id } });
   if (!atual || atual.aba !== aba) return { ok: false, erro: "Lançamento não encontrado." };
   await prisma.hedgeRegistro.delete({ where: { id } });
+  if (aba === ABA_COMPRAS) {
+    await sincronizarEntregaEstoque(id); // remove a entrega no estoque, se houver
+    revalidar(ABA_ESTOQUE);
+  }
   revalidar(aba);
   return { ok: true };
 }

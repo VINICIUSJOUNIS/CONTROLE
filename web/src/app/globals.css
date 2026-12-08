@@ -153,3 +153,22 @@ table {
 .modo-apresentacao .flex-1.min-w-0 {
   zoom: 1.1;
 }
+
+/* Coluna de avisos fixa a direita (sino do topo): abre espaco para ela. */
+@media (min-width: 768px) {
+  body.avisos-abertos {
+    padding-right: 420px;
+  }
+}
+/* No modo apresentacao a coluna some e a tela volta a largura toda. */
+body.avisos-abertos:has(.modo-apresentacao) {
+  padding-right: 0;
+}
+body:has(.modo-apresentacao) .coluna-avisos {
+  display: none;
+}
+@media print {
+  body.avisos-abertos {
+    padding-right: 0;
+  }
+}
