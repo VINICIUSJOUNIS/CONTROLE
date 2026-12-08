@@ -4,6 +4,7 @@
 // - NET sacas e NET dolar do Dashboard Hedge (mesma conta da tela do
 //   Dashboard) e o que fazer para zerar cada um.
 
+import { cache } from "react";
 import { ndfAberta, num, Registro, SACAS_LOTE, travaSaldo, txt } from "@/lib/hedge-cambial/config";
 import { calcularDashboard } from "@/lib/hedge-cambial/dashboard";
 import { ctxDe, getParametros, getRegistros, getRegistrosPorAba } from "@/lib/hedge-cambial/data";
@@ -130,7 +131,8 @@ function avisoNetDolar(net: number): AvisoNet {
   };
 }
 
-export async function getAvisos(): Promise<Avisos> {
+// cache: o sino e a faixa de avisos fazem uma unica leitura por pagina.
+export const getAvisos = cache(async (): Promise<Avisos> => {
   const hoje = hojeBrasil();
   const [abas, parametros, ndfRows] = await Promise.all([
     getRegistrosPorAba(),
@@ -143,7 +145,7 @@ export async function getAvisos(): Promise<Avisos> {
   const nets = [avisoNetSacas(dashboard.netSacas), avisoNetDolar(dashboard.netDolar)];
   const total = aVencer.length + vencidas.length + nets.filter((n) => n.acao).length;
   return { hoje, aVencer, vencidas, nets, total };
-}
+});
 
 export async function getAvisosCount(): Promise<number> {
   try {
