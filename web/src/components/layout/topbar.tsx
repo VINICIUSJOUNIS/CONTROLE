@@ -1,6 +1,21 @@
+import { Suspense } from "react";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Bell } from "lucide-react";
 import { ApresentarButton } from "@/components/layout/sidebar-state";
+import { getAvisosCount } from "@/lib/avisos";
+
+// Numero de avisos no sino (NDFs a vencer/vencidas + NETs a zerar). Carrega
+// em paralelo (Suspense) para nao atrasar a pagina.
+async function ContadorAvisos() {
+  const n = await getAvisosCount();
+  if (!n) return null;
+  return (
+    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
+      {n}
+    </span>
+  );
+}
 
 export function Topbar({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -11,10 +26,17 @@ export function Topbar({ title, subtitle }: { title: string; subtitle?: string }
       </div>
       <div className="flex items-center gap-3">
         <ApresentarButton />
-        <button className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card/60 transition-colors hover:border-primary/40 hover:bg-accent-soft">
+        <Link
+          href="/avisos"
+          title="Avisos"
+          aria-label="Avisos"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card/60 transition-colors hover:border-primary/40 hover:bg-accent-soft"
+        >
           <Bell size={16} />
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-danger" />
-        </button>
+          <Suspense fallback={null}>
+            <ContadorAvisos />
+          </Suspense>
+        </Link>
         <ThemeToggle />
       </div>
     </header>
