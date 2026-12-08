@@ -9,9 +9,14 @@ export function ContagemRegressiva({ vencimento }: { vencimento: string }) {
   const [agora, setAgora] = useState<number | null>(null);
 
   useEffect(() => {
-    setAgora(Date.now());
-    const t = setInterval(() => setAgora(Date.now()), 1000);
-    return () => clearInterval(t);
+    // Hora so no navegador (evita diferenca entre servidor e tela).
+    const tick = () => setAgora(Date.now());
+    const t0 = setTimeout(tick, 0);
+    const t = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
   }, []);
 
   if (agora === null) return <span className="tabular-nums text-muted">--</span>;

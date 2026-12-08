@@ -146,11 +146,3 @@ export const getAvisos = cache(async (): Promise<Avisos> => {
   const total = aVencer.length + vencidas.length + nets.filter((n) => n.acao).length;
   return { hoje, aVencer, vencidas, nets, total };
 });
-
-export async function getAvisosCount(): Promise<number> {
-  try {
-    return (await getAvisos()).total;
-  } catch {
-    return 0;
-  }
-}
