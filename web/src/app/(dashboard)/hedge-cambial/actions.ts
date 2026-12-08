@@ -11,7 +11,7 @@ import {
   HEDGE_ABAS,
   normalizarDados,
 } from "@/lib/hedge-cambial/config";
-import { ABA_COMPRAS, ABA_ESTOQUE, CAMPO_ORIGEM, sincronizarEntregaEstoque } from "@/lib/hedge-cambial/entregas";
+import { ABA_COMPRAS, ABA_ESTOQUE, CAMPO_ENTREGAS, sincronizarEntregaEstoque } from "@/lib/hedge-cambial/entregas";
 import { abaDoCadastro, getCadastro, getCadastrosDaAba, PARAMETROS } from "@/lib/hedge-cambial/data";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -29,9 +29,9 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
   const r = normalizarDados(config, entrada, await getCadastrosDaAba(config), atual?.dados as Dados | undefined);
   if ("erro" in r) return { ok: false, erro: r.erro };
 
-  // Linha do estoque gerada por uma compra entregue: mantem o vinculo ao editar.
-  const origem = (atual?.dados as Dados | undefined)?.[CAMPO_ORIGEM];
-  if (origem) r.dados[CAMPO_ORIGEM] = origem;
+  // Linha ENTREGAS NAYME do estoque: mantem o controle das compras entregues ao editar.
+  const entregas = (atual?.dados as Record<string, unknown> | undefined)?.[CAMPO_ENTREGAS];
+  if (entregas) (r.dados as Record<string, unknown>)[CAMPO_ENTREGAS] = entregas;
 
   let salvoId = id;
   if (id) {
