@@ -22,6 +22,8 @@ import {
   n0,
   num,
   PARCIAL_COMPRA,
+  PARCIAL_FUTURAS,
+  PARCIAL_VENDA_ME,
   PARCIAL_VENDA_MI,
   sacasPendentes,
   travaSaldo,
@@ -47,7 +49,6 @@ export type Dashboard = {
 
 const soma = (rows: Dados[], f: (d: Dados) => number | null) => rows.reduce((s, d) => s + (f(d) ?? 0), 0);
 const com = (rows: Dados[], key: string, valor: string) => rows.filter((d) => txt(d, key) === valor);
-const sem = (rows: Dados[], key: string, valor: string) => rows.filter((d) => txt(d, key) !== valor);
 
 export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posicaoB3Usd: number | null): Dashboard {
   const r = (slug: string) => abas[slug] ?? [];
@@ -57,7 +58,8 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   // (ENTREGUE PARCIAL: desconta so as sacas ja entregues)
   const comprasR = soma(r("compras-em-reais-nayme"), (d) => sacasPendentes(d, PARCIAL_COMPRA));
   // Planilha: SUM(B) - SUMIF(J,"LIQUIDADO",B)
-  const comprasFut = soma(sem(r("compras-futuras"), "status", "LIQUIDADO"), (d) => num(d, "sacas"));
+  // (LIQUIDADO PARCIAL: desconta so as sacas ja liquidadas)
+  const comprasFut = soma(r("compras-futuras"), (d) => sacasPendentes(d, PARCIAL_FUTURAS));
   // Planilha: SUMIF(O,"A FIXAR",D)
   const aFixar = soma(com(r("cafes-a-fixar-nayme"), "status", "A FIXAR"), aFixarSaldo);
   // Planilha: -SUM(B) + SUMIF(O,"EMBARCADO",B) = -(nao embarcadas)
@@ -65,7 +67,11 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   const vendaMi = -soma(r("venda-mi"), (d) => sacasPendentes(d, PARCIAL_VENDA_MI));
   // Planilha: -SUMIF(S,"FIXADO",B)
   const vendasMe = r("vendas-merc-externo-nayme");
-  const vendaMeSacas = -soma(com(vendasMe, "status", "FIXADO"), (d) => num(d, "quant"));
+  // PORTO PARCIAL: a parte que ainda nao foi para o porto continua vendida (como FIXADO);
+  // a parte no porto ja saiu do estoque (VENDAS EXTERNAS).
+  const vendaMeSacas =
+    -soma(com(vendasMe, "status", "FIXADO"), (d) => num(d, "quant")) -
+    soma(com(vendasMe, "status", PARCIAL_VENDA_ME.parcial), (d) => sacasPendentes(d, PARCIAL_VENDA_ME));
   // Venda ME "A FIXAR" (preco a fixar, PTBF): trava so o diferencial - o risco
   // de NY continua com a Nayme ate a fixacao. Enquanto o cafe esta em estoque, o
   // estoque ja carrega essa exposicao, entao a venda nao entra no NET (como na
@@ -76,7 +82,7 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   const meAFixarEmbarcada = soma(meAFixar.filter(embarcada), (d) => num(d, "quant"));
   const meAFixarEstoque = soma(meAFixar.filter((d) => !embarcada(d)), (d) => num(d, "quant"));
   // Planilha: -SUM(B) + SUMIF(J,"LIQUIDADO",B)
-  const vendaFut = -soma(sem(r("vendas-futuras"), "status", "LIQUIDADO"), (d) => num(d, "sacas"));
+  const vendaFut = -soma(r("vendas-futuras"), (d) => sacasPendentes(d, PARCIAL_FUTURAS));
   // Planilha: SUM(C) da BOLSA NY
   const bolsa = soma(r("bolsa-ny-nayme"), bolsaSacas);
 
@@ -111,7 +117,8 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   const acc = soma(endiv, endivSaldo); // Planilha: SUM(L:L)
   // Planilha: SUMIF PORTO + CLIENTE + FINANCIADO + PAGO - SUMIF("-LIQUIDADO")
   // (o ultimo nunca casava - removido).
-  const clientePorto = ["PORTO", "CLIENTE", "FINANCIADO", "PAGO"].reduce(
+  // PORTO PARCIAL entra aqui com o valor inteiro (venda com preco, parte ja no porto).
+  const clientePorto = ["PORTO PARCIAL", "PORTO", "CLIENTE", "FINANCIADO", "PAGO"].reduce(
     (s, st) => s + soma(com(vendasMe, "status", st), meTotal),
     0
   );
@@ -134,7 +141,7 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
       label: "CLIENTE+PORTO",
       valor: clientePorto,
       aba: "vendas-merc-externo-nayme",
-      ajuda: "Vendas externas com status PORTO, CLIENTE, FINANCIADO e PAGO.",
+      ajuda: "Vendas externas com status PORTO PARCIAL, PORTO, CLIENTE, FINANCIADO e PAGO.",
     },
     { label: "VENDAS FIXADAS", valor: vendasFixadasUsd, aba: "vendas-merc-externo-nayme" },
     { label: "NDF/US$", valor: ndf, aba: "trava-ndf-us-nayme", ajuda: "Saldo das NDFs/travas em aberto." },
@@ -151,7 +158,7 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
   // ----- Precos medios -----
   // Preco medio de venda geral (R$/saca): vendas ME com status PORTO, CLIENTE e
   // FIXADO convertidas pelo dolar do dia (planilha: mesma conta sobre a planilha externa [2]).
-  const geral = vendasMe.filter((d) => ["PORTO", "CLIENTE", "FIXADO"].includes(txt(d, "status")));
+  const geral = vendasMe.filter((d) => ["PORTO PARCIAL", "PORTO", "CLIENTE", "FIXADO"].includes(txt(d, "status")));
   const geralSacas = soma(geral, (d) => num(d, "quant"));
   const precoGeral = ctx.dolar && geralSacas ? (soma(geral, meTotal) * ctx.dolar) / geralSacas : null;
 

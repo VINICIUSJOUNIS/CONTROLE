@@ -429,21 +429,40 @@ const estoque: AbaConfig = {
 // Pedido do usuario em 11/12/2026: compra pode ser ENTREGUE PARCIAL e venda MI
 // EMBARCADO PARCIAL, informando quantas sacas ja sairam. So essa parte vai para
 // o estoque; o resto continua "a entregar" / "a embarcar".
-export type Parcial = { total: string; parcial: string; campo: string };
-export const PARCIAL_COMPRA: Parcial = { total: "ENTREGUE", parcial: "ENTREGUE PARCIAL", campo: "sacasEntregues" };
-export const PARCIAL_VENDA_MI: Parcial = { total: "EMBARCADO", parcial: "EMBARCADO PARCIAL", campo: "sacasEmbarcadas" };
+// (11/12/2026: estendido a Vendas ME - PORTO PARCIAL - e a Compras/Vendas Futuras - LIQUIDADO PARCIAL.)
+export type Parcial = {
+  /** Status em que a quantidade inteira ja saiu (o primeiro e o "total" sugerido nas mensagens). */
+  totais: readonly string[];
+  parcial: string;
+  /** Campo com as sacas que ja sairam no status parcial. */
+  campo: string;
+  /** Campo da quantidade do lancamento. */
+  qtd: string;
+};
+export const PARCIAL_COMPRA: Parcial = { totais: ["ENTREGUE"], parcial: "ENTREGUE PARCIAL", campo: "sacasEntregues", qtd: "sacas" };
+export const PARCIAL_VENDA_MI: Parcial = { totais: ["EMBARCADO"], parcial: "EMBARCADO PARCIAL", campo: "sacasEmbarcadas", qtd: "sacas" };
+// Venda ME: de PORTO em diante o cafe ja saiu do estoque (CLIENTE, FINANCIADO, PAGO e
+// LIQUIDADO vem depois do embarque). Conferido em 11/12/2026: a linha VENDAS EXTERNAS
+// do estoque importado (117.464 sc) bate com a soma dessas vendas (116.545 sc).
+export const PARCIAL_VENDA_ME: Parcial = {
+  totais: ["PORTO", "CLIENTE", "FINANCIADO", "PAGO", "LIQUIDADO"],
+  parcial: "PORTO PARCIAL",
+  campo: "sacasPorto",
+  qtd: "quant",
+};
+export const PARCIAL_FUTURAS: Parcial = { totais: ["LIQUIDADO"], parcial: "LIQUIDADO PARCIAL", campo: "sacasLiquidadas", qtd: "sacas" };
 
 /** Sacas ja entregues/embarcadas: tudo (status total), a parte informada (parcial) ou nada. */
 export function sacasMovimentadas(d: Dados, p: Parcial): number {
-  const sacas = n0(d, "sacas");
+  const sacas = n0(d, p.qtd);
   const status = txt(d, "status");
-  if (status === p.total) return sacas;
+  if (p.totais.includes(status)) return sacas;
   if (status === p.parcial) return Math.min(Math.max(n0(d, p.campo), 0), sacas);
   return 0;
 }
 
 /** Sacas ainda a entregar/embarcar. */
-export const sacasPendentes = (d: Dados, p: Parcial) => n0(d, "sacas") - sacasMovimentadas(d, p);
+export const sacasPendentes = (d: Dados, p: Parcial) => n0(d, p.qtd) - sacasMovimentadas(d, p);
 
 function validarParcial(d: Dados, p: Parcial, rotulo: string): string | null {
   if (txt(d, "status") !== p.parcial) {
@@ -451,9 +470,9 @@ function validarParcial(d: Dados, p: Parcial, rotulo: string): string | null {
     return null;
   }
   const q = num(d, p.campo);
-  const sacas = n0(d, "sacas");
+  const sacas = n0(d, p.qtd);
   if (q === null || q <= 0) return `${p.parcial}: informe as sacas ${rotulo}.`;
-  if (q >= sacas) return `${p.parcial}: as sacas ${rotulo} devem ser menores que a quantidade (${sacas}). Se saiu tudo, use ${p.total}.`;
+  if (q >= sacas) return `${p.parcial}: as sacas ${rotulo} devem ser menores que a quantidade (${sacas}). Se saiu tudo, use ${p.totais[0]}.`;
   return null;
 }
 
@@ -559,7 +578,7 @@ const vendaMi: AbaConfig = {
 // ---------------------------------------------------------------------------
 // VENDAS MERC. EXTERNO NAYME
 // ---------------------------------------------------------------------------
-export const ME_STATUS = ["A FIXAR", "FIXADO", "PORTO", "CLIENTE", "FINANCIADO", "PAGO", "LIQUIDADO"] as const;
+export const ME_STATUS = ["A FIXAR", "FIXADO", "PORTO PARCIAL", "PORTO", "CLIENTE", "FINANCIADO", "PAGO", "LIQUIDADO"] as const;
 
 // UNIT US$ (US$/saca): preco fixo informado ou (NY + diferencial) x 1,3228.
 // Planilha: J=(F+G)*1,3228 ou valor digitado.
@@ -609,11 +628,26 @@ const vendasMe: AbaConfig = {
     { key: "dataEmb", label: "DATA EMB", tipo: "data" },
     { key: "ndfDolar", label: "NDF DÓLAR", tipo: "numero", formato: "num4" },
     { key: "status", label: "STATUS", tipo: "opcao", opcoes: ME_STATUS, obrigatorio: true },
+    {
+      key: "sacasPorto",
+      label: "SACAS NO PORTO",
+      tipo: "numero",
+      formato: "sacas",
+      ajuda: "Só para PORTO PARCIAL: quantas sacas já foram para o porto (saem do estoque).",
+    },
     { key: "vinculoAcc", label: "VÍNCULO CONTRATO ACC", tipo: "texto" },
     { key: "observacoes", label: "VENCIMENTO / OBSERVAÇÕES", tipo: "texto" },
     { key: "valorAUtilizar", label: "VALOR A UTILIZAR", tipo: "numero", formato: "usd" },
   ],
+  validar: (d) => validarParcial(d, PARCIAL_VENDA_ME, "no porto"),
   calculados: [
+    {
+      key: "aEmbarcar",
+      label: "A EMBARCAR (sacas)",
+      formato: "sacas",
+      calc: (d) => sacasPendentes(d, PARCIAL_VENDA_ME),
+      ajuda: "Quantidade - sacas que já foram para o porto (PORTO em diante = tudo).",
+    },
     {
       key: "diferencialEfetivo",
       label: "DIFERENCIAL EFETIVO (c/lb)",
@@ -658,11 +692,13 @@ const vendasMe: AbaConfig = {
     "dataEmb",
     "ndfDolar",
     "status",
+    "sacasPorto",
+    "aEmbarcar",
     "vinculoAcc",
     "observacoes",
     "valorAUtilizar",
   ],
-  totais: ["quant", "adto", "totalUsd", "totalBrl"],
+  totais: ["quant", "aEmbarcar", "adto", "totalUsd", "totalBrl"],
   filtroStatus: "status",
   padrao: (ctx) => ({ data: ctx.hoje, status: "A FIXAR", ny: ctx.ny }),
   alerta: (d) => {
@@ -682,6 +718,7 @@ const vendasMe: AbaConfig = {
         valor: soma(rows.filter((d) => txt(d, "status") === "A FIXAR"), (d) => num(d, "quant")),
         formato: "sacas",
       },
+      { label: "A embarcar (sacas)", valor: soma(rows, (d) => sacasPendentes(d, PARCIAL_VENDA_ME)), formato: "sacas" },
     ];
   },
 };
@@ -1154,26 +1191,49 @@ function futuras(slug: string, nome: "PRODUTOR" | "CLIENTE", descricao: string):
       { key: "peneira", label: "PENEIRA", tipo: "texto", sugestoes: true },
       { key: "dataEntrega", label: "DATA ENTREGA", tipo: "data" },
       { key: "embalagem", label: "EMBALAGEM", tipo: "texto", sugestoes: true, sugestoesFixas: ["GRANEL", "BIG BAG"] },
-      { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A LIQUIDAR", "LIQUIDADO"], obrigatorio: true },
+      { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A LIQUIDAR", "LIQUIDADO PARCIAL", "LIQUIDADO"], obrigatorio: true },
+      {
+        key: "sacasLiquidadas",
+        label: "SACAS LIQUIDADAS",
+        tipo: "numero",
+        formato: "sacas",
+        ajuda: "Só para LIQUIDADO PARCIAL: quantas sacas já foram liquidadas.",
+      },
       { key: "observacao", label: "OBSERVAÇÃO", tipo: "texto" },
     ],
+    validar: (d) => validarParcial(d, PARCIAL_FUTURAS, "liquidadas"),
     calculados: [
       { key: "valorTotal", label: "VLR. TOTAL R$", formato: "brl", calc: (d) => n0(d, "sacas") * n0(d, "valorSaca") },
+      { key: "emAberto", label: "EM ABERTO (sacas)", formato: "sacas", calc: (d) => sacasPendentes(d, PARCIAL_FUTURAS) },
     ],
-    colunas: ["data", "sacas", "nome", "valorSaca", "valorTotal", "padrao", "peneira", "dataEntrega", "embalagem", "status", "observacao"],
-    totais: ["sacas", "valorTotal"],
+    colunas: [
+      "data",
+      "sacas",
+      "nome",
+      "valorSaca",
+      "valorTotal",
+      "padrao",
+      "peneira",
+      "dataEntrega",
+      "embalagem",
+      "status",
+      "sacasLiquidadas",
+      "emAberto",
+      "observacao",
+    ],
+    totais: ["sacas", "emAberto", "valorTotal"],
     filtroStatus: "status",
     padrao: (ctx) => ({ data: ctx.hoje, status: "A LIQUIDAR" }),
     indicadores: (rows) => [
       {
         label: "Em aberto (sacas)",
-        valor: soma(rows.filter((d) => txt(d, "status") !== "LIQUIDADO"), (d) => num(d, "sacas")),
+        valor: soma(rows, (d) => sacasPendentes(d, PARCIAL_FUTURAS)),
         formato: "sacas",
         destaque: true,
       },
       {
         label: "Em aberto (R$)",
-        valor: soma(rows.filter((d) => txt(d, "status") !== "LIQUIDADO"), (d) => n0(d, "sacas") * n0(d, "valorSaca")),
+        valor: soma(rows, (d) => sacasPendentes(d, PARCIAL_FUTURAS) * n0(d, "valorSaca")),
         formato: "brl",
       },
     ],

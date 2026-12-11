@@ -73,7 +73,13 @@ export async function fixarParcial(id: string, f: FixacaoParcial): Promise<Resul
   if ("erro" in novo) return { ok: false, erro: novo.erro };
   const r = normalizarDados(config, novo.dados, await getCadastrosDaAba(config), atual.dados as Dados);
   if ("erro" in r) return { ok: false, erro: r.erro };
+  // Mesmo controle do salvarRegistro: preserva a base da carga e leva a fixacao ao estoque
+  // (ENTREGAS A FIXAR -> ENTREGAS NAYME).
+  const base = baseNaPrimeiraEdicao(aba, atual);
+  if (base !== null) r.dados[CAMPO_BASE] = base;
   await prisma.hedgeRegistro.update({ where: { id }, data: { dados: r.dados } });
+  await sincronizarEstoque(aba, id);
+  revalidar(ABA_ESTOQUE);
   revalidar(aba);
   return { ok: true };
 }
