@@ -1240,98 +1240,6 @@ function futuras(slug: string, nome: "PRODUTOR" | "CLIENTE", descricao: string):
   };
 }
 
-// ---------------------------------------------------------------------------
-// RESUMO TRADES
-// ---------------------------------------------------------------------------
-export const RESUMO_OPERACOES_FISICAS = [
-  "COMPRA A VISTA - CD",
-  "COMPRA A VISTA - FC",
-  "COMPRA A VISTA - GC - 1",
-  "COMPRA A VISTA - GC - 2",
-  "COMPRA A VISTA - RM",
-  "COMPRA A VISTA - RESIDUO",
-  "COMPRA A VISTA - CONSUMO",
-  "COMPRA CONILLON",
-  "COMPRA 2024/2025",
-  "COMPRA 2025/2026",
-  "VENDA MERCADO INTERNO CD",
-  "VENDA MERCADO INTERNO RIO",
-  "VENDA MERCADO INTERNO GC2",
-  "VENDA EXPORTACAO",
-  "FIXACAO MERCADO INTERNO",
-  "FIXACAO MERCADO EXTERNO",
-] as const;
-
-export const RESUMO_OPERACOES_BOLSA = [
-  "VENDA NY",
-  "COMPRA NY",
-  "VENDA DOLAR B3",
-  "COMPRA DOLAR B3",
-  "NDF $",
-  "KCR$",
-  "ACC",
-] as const;
-
-export const RESUMO_FECHAMENTO = ["KC (NY)", "DOLAR COMERCIAL", "ARB. LONDRES X NY", "ARB. B3 X NY"] as const;
-
-const resumoTrades: AbaConfig = {
-  slug: "resumo-trades",
-  label: "",
-  descricao: "Resumo diário dos trades: operações físicas, operações em bolsa/bancos e fechamento de mercado.",
-  campos: [
-    { key: "data", label: "DATA DO RESUMO", tipo: "data", obrigatorio: true },
-    {
-      key: "secao",
-      label: "SEÇÃO",
-      tipo: "opcao",
-      opcoes: ["OPERACOES FISICAS", "OPERACOES EM BOLSA/BANCOS", "FECHAMENTO DE MERCADO"],
-      obrigatorio: true,
-    },
-    {
-      key: "operacao",
-      label: "OPERAÇÃO",
-      tipo: "texto",
-      obrigatorio: true,
-      sugestoesFixas: [...RESUMO_OPERACOES_FISICAS, ...RESUMO_OPERACOES_BOLSA, ...RESUMO_FECHAMENTO],
-    },
-    { key: "quantidade", label: "QUANTIDADE (sacas)", tipo: "numero", formato: "sacas" },
-    { key: "diferencial", label: "DIFERENCIAL (c/lb)", tipo: "numero", formato: "centlb" },
-    { key: "lotes", label: "QUANT. LOTES", tipo: "numero", formato: "lotes" },
-    { key: "valor", label: "VALOR / FECHAMENTO", tipo: "numero", formato: "num4" },
-    { key: "observacao", label: "OBSERVAÇÃO", tipo: "texto" },
-  ],
-  calculados: [
-    {
-      key: "sacasLotes",
-      label: "QUANTID. SACAS (lotes)",
-      formato: "sacas",
-      calc: (d) => (num(d, "lotes") === null ? null : n0(d, "lotes") * SACAS_LOTE),
-    },
-  ],
-  colunas: ["data", "secao", "operacao", "quantidade", "diferencial", "lotes", "sacasLotes", "valor", "observacao"],
-  totais: [],
-  filtroStatus: "secao",
-  padrao: (ctx) => ({ data: ctx.hoje, secao: "OPERACOES FISICAS" }),
-  indicadores: (rows) => {
-    // Planilha: TOTAL DE COMPRAS / TOTAL DE VENDAS ficavam em branco. Agora:
-    // soma das quantidades e diferencial medio ponderado, no resumo mais recente.
-    const ultima = rows.reduce((m, d) => (txt(d, "data") > m ? txt(d, "data") : m), "");
-    const doDia = rows.filter((d) => txt(d, "data") === ultima && txt(d, "secao") === "OPERACOES FISICAS");
-    const grupo = (prefixo: string) => doDia.filter((d) => txt(d, "operacao").startsWith(prefixo));
-    const medio = (rs: Dados[]) => {
-      const q = soma(rs, (d) => (num(d, "diferencial") === null ? 0 : n0(d, "quantidade")));
-      return q ? soma(rs, (d) => n0(d, "quantidade") * n0(d, "diferencial")) / q : null;
-    };
-    return [
-      { label: "Resumo mais recente", valor: null, formato: "texto", texto: ultima ? ultima.split("-").reverse().join("/") : "-" },
-      { label: "Total de compras (sacas)", valor: soma(grupo("COMPRA"), (d) => num(d, "quantidade")), formato: "sacas", destaque: true },
-      { label: "Diferencial médio compras (c/lb)", valor: medio(grupo("COMPRA")), formato: "centlb" },
-      { label: "Total de vendas (sacas)", valor: soma(grupo("VENDA"), (d) => num(d, "quantidade")), formato: "sacas", destaque: true },
-      { label: "Diferencial médio vendas (c/lb)", valor: medio(grupo("VENDA")), formato: "centlb" },
-    ];
-  },
-};
-
 const configs: AbaConfig[] = [
   travaNdf,
   estoque,
@@ -1343,7 +1251,6 @@ const configs: AbaConfig[] = [
   endividamento,
   futuras("compras-futuras", "PRODUTOR", "Compras para entrega futura."),
   futuras("vendas-futuras", "CLIENTE", "Vendas para entrega futura."),
-  resumoTrades,
 ];
 
 for (const c of configs) {

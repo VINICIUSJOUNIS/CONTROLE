@@ -133,6 +133,7 @@ const hedgeCambialNavItems = [
   { href: "/hedge-cambial/noticias", label: "ÚLTIMAS NOTÍCIAS", icon: Newspaper },
   { href: "/hedge-cambial/historico-dolar", label: "HISTÓRICO DÓLAR (PTAX)", icon: LineChart },
   ...hedgeCambialAbas.map((a) => ({ href: `/hedge-cambial/${a.slug}`, label: a.label, icon: FileStack })),
+  { href: "/hedge-cambial/day-trade", label: "DAY TRADE", icon: CalendarDays },
 ];
 
 const planejamentoNavItems = [

@@ -1,5 +1,7 @@
 // Abas da planilha PLANILHA_HEDGE_NAYME, na mesma ordem e com os mesmos titulos.
 // A aba DASHBOARD corresponde ao item "Dashboard Hedge" (/hedge-cambial).
+// RESUMO TRADES saiu do menu em 11/12/2026 (pedido do usuario); no lugar entrou
+// DAY TRADE (/hedge-cambial/day-trade). Os 6 registros antigos continuam no banco.
 export const hedgeCambialAbas = [
   { slug: "trava-ndf-us-nayme", label: "TRAVA NDF US$ NAYME" },
   { slug: "estoque-cafe-nayme", label: "ESTOQUE CAFÉ NAYME" },
@@ -11,7 +13,6 @@ export const hedgeCambialAbas = [
   { slug: "endividamento-nayme", label: "ENDIVIDAMENTO NAYME" },
   { slug: "compras-futuras", label: "COMPRAS FUTURAS" },
   { slug: "vendas-futuras", label: "VENDAS FUTURAS" },
-  { slug: "resumo-trades", label: "RESUMO TRADES" },
 ] as const;
 
 export function getHedgeCambialAba(slug: string) {
