@@ -11,7 +11,14 @@ import {
   HEDGE_ABAS,
   normalizarDados,
 } from "@/lib/hedge-cambial/config";
-import { ABA_ESTOQUE, CAMPOS_INTERNOS_ESTOQUE, geraMovimentoEstoque, sincronizarEstoque } from "@/lib/hedge-cambial/entregas";
+import {
+  ABA_ESTOQUE,
+  baseNaPrimeiraEdicao,
+  CAMPO_BASE,
+  CAMPOS_INTERNOS_ESTOQUE,
+  geraMovimentoEstoque,
+  sincronizarEstoque,
+} from "@/lib/hedge-cambial/entregas";
 import { abaDoCadastro, getCadastro, getCadastrosDaAba, PARAMETROS } from "@/lib/hedge-cambial/data";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -33,7 +40,12 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
   // lancamentos automaticos (compras entregues, vendas MI embarcadas) ao editar.
   for (const campo of CAMPOS_INTERNOS_ESTOQUE) {
     const v = (atual?.dados as Record<string, unknown> | undefined)?.[campo];
-    if (v) (r.dados as Record<string, unknown>)[campo] = v;
+    if (v !== undefined && v !== null) (r.dados as Record<string, unknown>)[campo] = v;
+  }
+  // Compra/venda MI da carga da planilha: guarda o que ja estava no saldo importado do estoque.
+  if (atual && geraMovimentoEstoque(aba)) {
+    const base = baseNaPrimeiraEdicao(aba, atual);
+    if (base !== null) r.dados[CAMPO_BASE] = base;
   }
 
   let salvoId = id;

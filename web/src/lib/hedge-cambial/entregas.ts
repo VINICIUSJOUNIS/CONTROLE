@@ -14,10 +14,16 @@
 // (dados.entregasCompras / dados.embarquesVendas = { id: sacas }), para nunca
 // somar duas vezes.
 //
-// Vale so para lancamentos incluidos no sistema a partir de 07/12/2026
-// ("das inclusoes de ontem em diante"). Os carregados da planilha 07-12-2026
-// (migration de 07/12 as 10:29) ficam de fora: o saldo do estoque foi importado
-// da mesma planilha e ja os inclui - somar de novo contaria em dobro.
+// Lancamentos que vieram da planilha (carga de 07/12/2026 ou antes): o saldo do
+// estoque foi importado da mesma planilha e ja inclui o que eles tinham
+// entregue/embarcado naquele momento. Por isso o estoque anda so pela DIFERENCA
+// entre o que saiu agora e o que ja tinha saido na carga (dados.baseEstoque,
+// gravado na primeira edicao depois da carga). Ex.: venda que estava a embarcar
+// na planilha e foi embarcada no sistema lanca tudo; a que ja estava EMBARCADO
+// nao lanca de novo; se voltar para A EMBARCAR, devolve as sacas ao estoque.
+// (Ate 11/12/2026 os lancamentos da carga eram ignorados por completo - errado
+// para os que estavam pendentes na planilha; corrigido a pedido do usuario.)
+// Lancamentos incluidos no sistema depois da carga tem base 0.
 
 import { prisma } from "@/lib/prisma";
 import { Dados, num, Parcial, PARCIAL_COMPRA, PARCIAL_VENDA_MI, sacasMovimentadas, txt } from "@/lib/hedge-cambial/config";
@@ -29,8 +35,10 @@ export const ABA_ESTOQUE = "estoque-cafe-nayme";
 export const CAMPO_ENTREGAS = "entregasCompras";
 /** Campo interno da linha VENDAS INTERNA: sacas somadas por venda MI. */
 export const CAMPO_EMBARQUES = "embarquesVendas";
-/** Campos internos do estoque que a edicao manual da linha deve preservar. */
-export const CAMPOS_INTERNOS_ESTOQUE = [CAMPO_ENTREGAS, CAMPO_EMBARQUES];
+/** Campo interno da compra/venda da carga: sacas que ja estavam no saldo importado. */
+export const CAMPO_BASE = "baseEstoque";
+/** Campos internos que a edicao manual do lancamento deve preservar. */
+export const CAMPOS_INTERNOS_ESTOQUE = [CAMPO_ENTREGAS, CAMPO_EMBARQUES, CAMPO_BASE];
 // Logo depois da carga da planilha 07-12-2026 (registros com createdAt 2026-12-07T13:29:54Z).
 export const INICIO_ENTREGA_AUTOMATICA = new Date("2026-12-07T13:30:00.000Z");
 
@@ -55,14 +63,30 @@ function mapaDe(d: Dados, campo: string): Mapa {
 
 const arred = (v: number) => Math.round(v * 1000) / 1000;
 
+/**
+ * Base a gravar ao editar um lancamento da carga: o que ele tinha entregue/embarcado
+ * antes desta (primeira) edicao. Lancamentos novos ou que ja tem base: nada a gravar.
+ */
+export function baseNaPrimeiraEdicao(aba: string, atual: { createdAt: Date; dados: unknown }): number | null {
+  const regra = REGRAS[aba];
+  if (!regra || atual.createdAt >= INICIO_ENTREGA_AUTOMATICA) return null;
+  const d = atual.dados as Dados;
+  const ja = num(d, CAMPO_BASE);
+  return ja ?? sacasMovimentadas(d, regra.parcial);
+}
+
 /** Soma/tira da linha do estoque as sacas de um lancamento (compra entregue ou venda MI embarcada). */
 export async function sincronizarEstoque(aba: string, registroId: string) {
   const regra = REGRAS[aba];
   if (!regra) return;
   const reg = await prisma.hedgeRegistro.findUnique({ where: { id: registroId } });
   let devido = 0;
-  if (reg && reg.aba === regra.aba && reg.createdAt >= INICIO_ENTREGA_AUTOMATICA) {
-    devido = Math.max(sacasMovimentadas(reg.dados as Dados, regra.parcial), 0);
+  if (reg && reg.aba === regra.aba) {
+    const d = reg.dados as Dados;
+    const agora = sacasMovimentadas(d, regra.parcial);
+    // Sem base gravada = lancamento da carga nunca editado: igual ao que ja estava no saldo.
+    const base = reg.createdAt >= INICIO_ENTREGA_AUTOMATICA ? 0 : num(d, CAMPO_BASE) ?? agora;
+    devido = arred(agora - base);
   }
 
   const linhas = await prisma.hedgeRegistro.findMany({ where: { aba: ABA_ESTOQUE }, orderBy: { ordem: "asc" } });
@@ -78,7 +102,7 @@ export async function sincronizarEstoque(aba: string, registroId: string) {
   const diferenca = arred(devido - jaSomado);
   if (diferenca === 0) return;
 
-  if (devido > 0) mapa[registroId] = devido;
+  if (devido !== 0) mapa[registroId] = devido;
   else delete mapa[registroId];
 
   if (linha) {
