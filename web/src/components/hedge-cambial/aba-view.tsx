@@ -778,7 +778,7 @@ export function HedgeAbaView({
           <table className="w-full text-xs">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border text-left text-muted">
-                <th className="w-6 px-2 py-2" />
+                <th className="sticky left-0 z-[1] bg-card px-2 py-2" />
                 {config.colunas.map((key) => (
                   <th
                     key={key}
@@ -801,7 +801,6 @@ export function HedgeAbaView({
                     {calcPorKey.has(key) && <span className="ml-0.5 text-primary">*</span>}
                   </th>
                 ))}
-                <th className="px-2 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -810,12 +809,26 @@ export function HedgeAbaView({
                   key={l.reg.id}
                   className={cn("border-b border-border/60 hover:bg-border/20", l.alerta && "bg-warning/10")}
                 >
-                  <td className="px-2 py-1.5">
-                    {l.alerta && (
-                      <span title={l.alerta}>
-                        <AlertTriangle size={13} className="text-warning" />
-                      </span>
-                    )}
+                  {/* Acoes no inicio da linha e fixas ao rolar para o lado (pedido do usuario em 11/12/2026). */}
+                  <td className="sticky left-0 z-[1] whitespace-nowrap bg-card px-2 py-1.5">
+                    <div className="flex items-center gap-0.5">
+                      <button className="rounded p-1 hover:bg-border/60" title="Editar" onClick={() => abrirEdicao(l.reg)}>
+                        <Pencil size={13} />
+                      </button>
+                      <button className="rounded p-1 hover:bg-border/60" title="Excluir" onClick={() => excluir(l.reg)}>
+                        <Trash2 size={13} />
+                      </button>
+                      {podeFixar(l.reg.dados) && (
+                        <button className="rounded p-1 text-primary hover:bg-border/60" title="Fixar parcial" onClick={() => abrirFixacao(l.reg)}>
+                          <HandCoins size={13} />
+                        </button>
+                      )}
+                      {l.alerta && (
+                        <span title={l.alerta} className="p-1">
+                          <AlertTriangle size={13} className="text-warning" />
+                        </span>
+                      )}
+                    </div>
                   </td>
                   {config.colunas.map((key) => {
                     const v = valorColuna(l, key);
@@ -839,24 +852,11 @@ export function HedgeAbaView({
                       </td>
                     );
                   })}
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
-                    {podeFixar(l.reg.dados) && (
-                      <button className="rounded p-1 text-primary hover:bg-border/60" title="Fixar parcial" onClick={() => abrirFixacao(l.reg)}>
-                        <HandCoins size={13} />
-                      </button>
-                    )}
-                    <button className="rounded p-1 hover:bg-border/60" title="Editar" onClick={() => abrirEdicao(l.reg)}>
-                      <Pencil size={13} />
-                    </button>
-                    <button className="rounded p-1 hover:bg-border/60" title="Excluir" onClick={() => excluir(l.reg)}>
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
                 </tr>
               ))}
               {visiveis.length === 0 && (
                 <tr>
-                  <td colSpan={config.colunas.length + 2} className="px-2 py-8 text-center text-muted">
+                  <td colSpan={config.colunas.length + 1} className="px-2 py-8 text-center text-muted">
                     Nenhum lançamento.
                   </td>
                 </tr>
@@ -865,13 +865,12 @@ export function HedgeAbaView({
             {(config.totais?.length ?? 0) > 0 && filtradas.length > 0 && (
               <tfoot className="sticky bottom-0 bg-card">
                 <tr className="border-t border-border font-semibold">
-                  <td className="px-2 py-2" />
+                  <td className="sticky left-0 z-[1] bg-card px-2 py-2" />
                   {config.colunas.map((key, i) => (
                     <td key={key} className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
                       {key in totais ? formatarValor(totais[key], formatoColuna(key)) : i === 0 ? "TOTAL" : ""}
                     </td>
                   ))}
-                  <td />
                 </tr>
               </tfoot>
             )}
