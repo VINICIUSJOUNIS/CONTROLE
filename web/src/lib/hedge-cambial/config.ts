@@ -424,6 +424,40 @@ const estoque: AbaConfig = {
 };
 
 // ---------------------------------------------------------------------------
+// ENTREGA / EMBARQUE PARCIAL (Compras em R$ e Venda MI)
+// ---------------------------------------------------------------------------
+// Pedido do usuario em 11/12/2026: compra pode ser ENTREGUE PARCIAL e venda MI
+// EMBARCADO PARCIAL, informando quantas sacas ja sairam. So essa parte vai para
+// o estoque; o resto continua "a entregar" / "a embarcar".
+export type Parcial = { total: string; parcial: string; campo: string };
+export const PARCIAL_COMPRA: Parcial = { total: "ENTREGUE", parcial: "ENTREGUE PARCIAL", campo: "sacasEntregues" };
+export const PARCIAL_VENDA_MI: Parcial = { total: "EMBARCADO", parcial: "EMBARCADO PARCIAL", campo: "sacasEmbarcadas" };
+
+/** Sacas ja entregues/embarcadas: tudo (status total), a parte informada (parcial) ou nada. */
+export function sacasMovimentadas(d: Dados, p: Parcial): number {
+  const sacas = n0(d, "sacas");
+  const status = txt(d, "status");
+  if (status === p.total) return sacas;
+  if (status === p.parcial) return Math.min(Math.max(n0(d, p.campo), 0), sacas);
+  return 0;
+}
+
+/** Sacas ainda a entregar/embarcar. */
+export const sacasPendentes = (d: Dados, p: Parcial) => n0(d, "sacas") - sacasMovimentadas(d, p);
+
+function validarParcial(d: Dados, p: Parcial, rotulo: string): string | null {
+  if (txt(d, "status") !== p.parcial) {
+    d[p.campo] = null; // a quantidade parcial so vale no status parcial
+    return null;
+  }
+  const q = num(d, p.campo);
+  const sacas = n0(d, "sacas");
+  if (q === null || q <= 0) return `${p.parcial}: informe as sacas ${rotulo}.`;
+  if (q >= sacas) return `${p.parcial}: as sacas ${rotulo} devem ser menores que a quantidade (${sacas}). Se saiu tudo, use ${p.total}.`;
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // VENDA MI
 // ---------------------------------------------------------------------------
 const vendaMi: AbaConfig = {
@@ -442,10 +476,25 @@ const vendaMi: AbaConfig = {
     { key: "mesEntrega", label: "MÊS ENTREGA", tipo: "data" },
     { key: "dataEntrega", label: "DATA ENTREGA", tipo: "data" },
     { key: "dataLiquidacao", label: "DATA LIQUIDAÇÃO", tipo: "data" },
-    { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A EMBARCAR", "EMBARCADO"], obrigatorio: true },
+    { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["A EMBARCAR", "EMBARCADO PARCIAL", "EMBARCADO"], obrigatorio: true },
+    {
+      key: "sacasEmbarcadas",
+      label: "SACAS EMBARCADAS",
+      tipo: "numero",
+      formato: "sacas",
+      ajuda: "Só para EMBARCADO PARCIAL: quantas sacas já embarcaram (saem do estoque).",
+    },
     { key: "observacao", label: "OBSERVAÇÃO", tipo: "texto", multilinha: true },
   ],
+  validar: (d) => validarParcial(d, PARCIAL_VENDA_MI, "embarcadas"),
   calculados: [
+    {
+      key: "aEmbarcar",
+      label: "A EMBARCAR (sacas)",
+      formato: "sacas",
+      calc: (d) => sacasPendentes(d, PARCIAL_VENDA_MI),
+      ajuda: "Quantidade - sacas já embarcadas.",
+    },
     {
       key: "diferencial",
       label: "DIFERENCIAL (c/lb)",
@@ -484,9 +533,11 @@ const vendaMi: AbaConfig = {
     "dataEntrega",
     "dataLiquidacao",
     "status",
+    "sacasEmbarcadas",
+    "aEmbarcar",
     "observacao",
   ],
-  totais: ["sacas", "bolsaBrl", "valorTotal"],
+  totais: ["sacas", "aEmbarcar", "bolsaBrl", "valorTotal"],
   filtroStatus: "status",
   padrao: (ctx) => ({ data: ctx.hoje, status: "A EMBARCAR", dolar: ctx.dolar, ny: ctx.ny }),
   indicadores: (rows) => {
@@ -495,7 +546,7 @@ const vendaMi: AbaConfig = {
     return [
       {
         label: "A embarcar (sacas)",
-        valor: soma(rows.filter((d) => txt(d, "status") !== "EMBARCADO"), (d) => num(d, "sacas")),
+        valor: soma(rows, (d) => sacasPendentes(d, PARCIAL_VENDA_MI)),
         formato: "sacas",
         destaque: true,
       },
@@ -742,10 +793,25 @@ const compras: AbaConfig = {
     { key: "peneira", label: "PENEIRA", tipo: "texto", cadastro: "peneiras" },
     { key: "dataEntrega", label: "DATA ENTREGA", tipo: "data" },
     { key: "embalagem", label: "EMBALAGEM", tipo: "texto", sugestoes: true, sugestoesFixas: ["GRANEL", "BIG BAG"] },
-    { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["COMPRADO", "ENTREGUE"], obrigatorio: true },
+    { key: "status", label: "STATUS", tipo: "opcao", opcoes: ["COMPRADO", "ENTREGUE PARCIAL", "ENTREGUE"], obrigatorio: true },
+    {
+      key: "sacasEntregues",
+      label: "SACAS ENTREGUES",
+      tipo: "numero",
+      formato: "sacas",
+      ajuda: "Só para ENTREGUE PARCIAL: quantas sacas já foram entregues (entram no estoque).",
+    },
     { key: "observacao", label: "OBSERVAÇÃO", tipo: "texto" },
   ],
+  validar: (d) => validarParcial(d, PARCIAL_COMPRA, "entregues"),
   calculados: [
+    {
+      key: "aEntregar",
+      label: "A ENTREGAR (sacas)",
+      formato: "sacas",
+      calc: (d) => sacasPendentes(d, PARCIAL_COMPRA),
+      ajuda: "Quantidade - sacas já entregues.",
+    },
     {
       key: "diferencial",
       label: "DIFERENCIAL (c/lb)",
@@ -778,9 +844,11 @@ const compras: AbaConfig = {
     "dataEntrega",
     "embalagem",
     "status",
+    "sacasEntregues",
+    "aEntregar",
     "observacao",
   ],
-  totais: ["sacas", "ajusteBolsaBrl", "valorTotal"],
+  totais: ["sacas", "aEntregar", "ajusteBolsaBrl", "valorTotal"],
   filtroStatus: "status",
   padrao: (ctx) => ({ data: ctx.hoje, status: "COMPRADO", embalagem: "GRANEL", dolar: ctx.dolar, ny: ctx.ny }),
   indicadores: (rows) => {
@@ -789,7 +857,7 @@ const compras: AbaConfig = {
     return [
       {
         label: "A entregar (sacas)",
-        valor: soma(rows.filter((d) => txt(d, "status") !== "ENTREGUE"), (d) => num(d, "sacas")),
+        valor: soma(rows, (d) => sacasPendentes(d, PARCIAL_COMPRA)),
         formato: "sacas",
         destaque: true,
       },

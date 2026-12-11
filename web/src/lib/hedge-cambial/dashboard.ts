@@ -21,6 +21,9 @@ import {
   meTotal,
   n0,
   num,
+  PARCIAL_COMPRA,
+  PARCIAL_VENDA_MI,
+  sacasPendentes,
   travaSaldo,
   txt,
 } from "@/lib/hedge-cambial/config";
@@ -51,13 +54,15 @@ export function calcularDashboard(abas: Record<string, Dados[]>, ctx: Ctx, posic
 
   const estoque = soma(r("estoque-cafe-nayme"), estoqueMovimento);
   // Planilha: SUM(B) - SUMIF(O,"ENTREGUE",B) = sacas ainda nao entregues
-  const comprasR = soma(sem(r("compras-em-reais-nayme"), "status", "ENTREGUE"), (d) => num(d, "sacas"));
+  // (ENTREGUE PARCIAL: desconta so as sacas ja entregues)
+  const comprasR = soma(r("compras-em-reais-nayme"), (d) => sacasPendentes(d, PARCIAL_COMPRA));
   // Planilha: SUM(B) - SUMIF(J,"LIQUIDADO",B)
   const comprasFut = soma(sem(r("compras-futuras"), "status", "LIQUIDADO"), (d) => num(d, "sacas"));
   // Planilha: SUMIF(O,"A FIXAR",D)
   const aFixar = soma(com(r("cafes-a-fixar-nayme"), "status", "A FIXAR"), aFixarSaldo);
   // Planilha: -SUM(B) + SUMIF(O,"EMBARCADO",B) = -(nao embarcadas)
-  const vendaMi = -soma(sem(r("venda-mi"), "status", "EMBARCADO"), (d) => num(d, "sacas"));
+  // (EMBARCADO PARCIAL: desconta so as sacas ja embarcadas)
+  const vendaMi = -soma(r("venda-mi"), (d) => sacasPendentes(d, PARCIAL_VENDA_MI));
   // Planilha: -SUMIF(S,"FIXADO",B)
   const vendasMe = r("vendas-merc-externo-nayme");
   const vendaMeSacas = -soma(com(vendasMe, "status", "FIXADO"), (d) => num(d, "quant"));

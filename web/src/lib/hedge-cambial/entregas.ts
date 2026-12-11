@@ -20,7 +20,7 @@
 // da mesma planilha e ja os inclui - somar de novo contaria em dobro.
 
 import { prisma } from "@/lib/prisma";
-import { Dados, num, txt } from "@/lib/hedge-cambial/config";
+import { Dados, num, Parcial, PARCIAL_COMPRA, PARCIAL_VENDA_MI, sacasMovimentadas, txt } from "@/lib/hedge-cambial/config";
 
 export const ABA_COMPRAS = "compras-em-reais-nayme";
 export const ABA_VENDA_MI = "venda-mi";
@@ -34,11 +34,13 @@ export const CAMPOS_INTERNOS_ESTOQUE = [CAMPO_ENTREGAS, CAMPO_EMBARQUES];
 // Logo depois da carga da planilha 07-12-2026 (registros com createdAt 2026-12-07T13:29:54Z).
 export const INICIO_ENTREGA_AUTOMATICA = new Date("2026-12-07T13:30:00.000Z");
 
-type Regra = { aba: string; status: string; tipoEstoque: string; campo: string };
+// Status parcial (ENTREGUE PARCIAL / EMBARCADO PARCIAL): so as sacas informadas
+// como ja entregues/embarcadas vao para o estoque.
+type Regra = { aba: string; parcial: Parcial; tipoEstoque: string; campo: string };
 
 const REGRAS: Record<string, Regra> = {
-  [ABA_COMPRAS]: { aba: ABA_COMPRAS, status: "ENTREGUE", tipoEstoque: "ENTREGAS NAYME", campo: CAMPO_ENTREGAS },
-  [ABA_VENDA_MI]: { aba: ABA_VENDA_MI, status: "EMBARCADO", tipoEstoque: "VENDAS INTERNA", campo: CAMPO_EMBARQUES },
+  [ABA_COMPRAS]: { aba: ABA_COMPRAS, parcial: PARCIAL_COMPRA, tipoEstoque: "ENTREGAS NAYME", campo: CAMPO_ENTREGAS },
+  [ABA_VENDA_MI]: { aba: ABA_VENDA_MI, parcial: PARCIAL_VENDA_MI, tipoEstoque: "VENDAS INTERNA", campo: CAMPO_EMBARQUES },
 };
 
 /** A aba gera movimento automatico no estoque? */
@@ -60,9 +62,7 @@ export async function sincronizarEstoque(aba: string, registroId: string) {
   const reg = await prisma.hedgeRegistro.findUnique({ where: { id: registroId } });
   let devido = 0;
   if (reg && reg.aba === regra.aba && reg.createdAt >= INICIO_ENTREGA_AUTOMATICA) {
-    const d = reg.dados as Dados;
-    const sacas = num(d, "sacas") ?? 0;
-    if (txt(d, "status") === regra.status && sacas > 0) devido = sacas;
+    devido = Math.max(sacasMovimentadas(reg.dados as Dados, regra.parcial), 0);
   }
 
   const linhas = await prisma.hedgeRegistro.findMany({ where: { aba: ABA_ESTOQUE }, orderBy: { ordem: "asc" } });
