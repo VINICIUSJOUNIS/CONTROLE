@@ -31,6 +31,8 @@ function revalidateAll() {
   revalidatePath("/taxas");
   revalidatePath("/bancos");
   revalidatePath("/relatorios");
+  // ENDIVIDAMENTO e Dashboard do Hedge leem o ACC daqui.
+  revalidatePath("/hedge-cambial", "layout");
 }
 
 export async function createAcc(input: AccFormInput) {

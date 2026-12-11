@@ -31,6 +31,7 @@ function revalidar(aba?: string) {
 export async function salvarRegistro(aba: string, id: string | null, entrada: Record<string, unknown>): Promise<Resultado> {
   const config = getAbaConfig(aba);
   if (!config) return { ok: false, erro: "Aba inválida." };
+  if (config.origem) return { ok: false, erro: config.origem.texto };
   const atual = id ? await prisma.hedgeRegistro.findUnique({ where: { id } }) : null;
   if (id && (!atual || atual.aba !== aba)) return { ok: false, erro: "Lançamento não encontrado." };
   const r = normalizarDados(config, entrada, await getCadastrosDaAba(config), atual?.dados as Dados | undefined);
@@ -85,6 +86,8 @@ export async function fixarParcial(id: string, f: FixacaoParcial): Promise<Resul
 }
 
 export async function excluirRegistro(aba: string, id: string): Promise<Resultado> {
+  const origem = getAbaConfig(aba)?.origem;
+  if (origem) return { ok: false, erro: origem.texto };
   const atual = await prisma.hedgeRegistro.findUnique({ where: { id } });
   if (!atual || atual.aba !== aba) return { ok: false, erro: "Lançamento não encontrado." };
   await prisma.hedgeRegistro.delete({ where: { id } });

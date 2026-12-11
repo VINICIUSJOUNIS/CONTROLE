@@ -100,6 +100,8 @@ export type AbaConfig = {
   alerta?: (d: Dados, ctx: Ctx) => string | null;
   /** Indicadores do topo da tela (calculados sobre todos os registros da aba). */
   indicadores?: (rows: Dados[], ctx: Ctx) => Indicador[];
+  /** Aba so de leitura: os lancamentos vem de outro modulo do sistema (editar la). */
+  origem?: { texto: string; href: string; rotulo: string };
 };
 
 // 1 saca = 60 kg = 132,277 lb. A planilha usa 1,3228 (lb por saca / 100) para
@@ -1078,6 +1080,13 @@ const endividamento: AbaConfig = {
   slug: "endividamento-nayme",
   label: "",
   descricao: "Contratos de ACC: valor, taxa, liquidações, saldo e juros.",
+  // Pedido do usuario em 11/12/2026: o endividamento (ACC) vem do controle de ACC
+  // (menu Empréstimos > ACC), fonte da verdade; a aba deixou de ser digitada.
+  origem: {
+    texto: "Os ACC vêm do controle de ACC (menu Empréstimos › ACC). Para incluir, alterar, baixar ou liquidar um ACC, use aquele módulo; esta aba e o Dashboard Hedge se atualizam sozinhos.",
+    href: "/acc",
+    rotulo: "Abrir controle de ACC",
+  },
   campos: [
     { key: "data", label: "DATA", tipo: "data", obrigatorio: true },
     { key: "numContrato", label: "NUM.CONTRATO", tipo: "texto" },

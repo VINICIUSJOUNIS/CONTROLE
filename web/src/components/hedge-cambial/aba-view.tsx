@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowDown, ArrowUp, Download, Filter, HandCoins, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -526,6 +527,14 @@ export function HedgeAbaView({
 
   return (
     <div className="space-y-4">
+      {config.origem && (
+        <Card className="flex flex-wrap items-center gap-3 border-primary/40 p-4 text-sm">
+          <p className="flex-1 text-muted">{config.origem.texto}</p>
+          <Link href={config.origem.href} className="font-medium text-primary hover:underline">
+            {config.origem.rotulo} →
+          </Link>
+        </Card>
+      )}
       {indicadores.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {indicadores.map((i) => (
@@ -638,9 +647,11 @@ export function HedgeAbaView({
           <Button variant="outline" onClick={imprimir} disabled={!filtradas.length} title="Relatório para imprimir ou salvar em PDF">
             <Printer size={15} /> Imprimir / PDF
           </Button>
-          <Button onClick={abrirNovo}>
-            <Plus size={16} /> Novo lançamento
-          </Button>
+          {!config.origem && (
+            <Button onClick={abrirNovo}>
+              <Plus size={16} /> Novo lançamento
+            </Button>
+          )}
         </div>
       </div>
 
@@ -812,12 +823,16 @@ export function HedgeAbaView({
                   {/* Acoes no inicio da linha e fixas ao rolar para o lado (pedido do usuario em 11/12/2026). */}
                   <td className="sticky left-0 z-[1] whitespace-nowrap bg-card px-2 py-1.5">
                     <div className="flex items-center gap-0.5">
-                      <button className="rounded p-1 hover:bg-border/60" title="Editar" onClick={() => abrirEdicao(l.reg)}>
-                        <Pencil size={13} />
-                      </button>
-                      <button className="rounded p-1 hover:bg-border/60" title="Excluir" onClick={() => excluir(l.reg)}>
-                        <Trash2 size={13} />
-                      </button>
+                      {!config.origem && (
+                        <>
+                          <button className="rounded p-1 hover:bg-border/60" title="Editar" onClick={() => abrirEdicao(l.reg)}>
+                            <Pencil size={13} />
+                          </button>
+                          <button className="rounded p-1 hover:bg-border/60" title="Excluir" onClick={() => excluir(l.reg)}>
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
                       {podeFixar(l.reg.dados) && (
                         <button className="rounded p-1 text-primary hover:bg-border/60" title="Fixar parcial" onClick={() => abrirFixacao(l.reg)}>
                           <HandCoins size={13} />
