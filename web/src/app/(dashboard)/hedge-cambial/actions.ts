@@ -11,7 +11,7 @@ import {
   HEDGE_ABAS,
   normalizarDados,
 } from "@/lib/hedge-cambial/config";
-import { ABA_COMPRAS, ABA_ESTOQUE, CAMPO_ENTREGAS, sincronizarEntregaEstoque } from "@/lib/hedge-cambial/entregas";
+import { ABA_ESTOQUE, CAMPOS_INTERNOS_ESTOQUE, geraMovimentoEstoque, sincronizarEstoque } from "@/lib/hedge-cambial/entregas";
 import { abaDoCadastro, getCadastro, getCadastrosDaAba, PARAMETROS } from "@/lib/hedge-cambial/data";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -29,9 +29,12 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
   const r = normalizarDados(config, entrada, await getCadastrosDaAba(config), atual?.dados as Dados | undefined);
   if ("erro" in r) return { ok: false, erro: r.erro };
 
-  // Linha ENTREGAS NAYME do estoque: mantem o controle das compras entregues ao editar.
-  const entregas = (atual?.dados as Record<string, unknown> | undefined)?.[CAMPO_ENTREGAS];
-  if (entregas) (r.dados as Record<string, unknown>)[CAMPO_ENTREGAS] = entregas;
+  // Linhas ENTREGAS NAYME / VENDAS INTERNA do estoque: mantem o controle dos
+  // lancamentos automaticos (compras entregues, vendas MI embarcadas) ao editar.
+  for (const campo of CAMPOS_INTERNOS_ESTOQUE) {
+    const v = (atual?.dados as Record<string, unknown> | undefined)?.[campo];
+    if (v) (r.dados as Record<string, unknown>)[campo] = v;
+  }
 
   let salvoId = id;
   if (id) {
@@ -40,8 +43,8 @@ export async function salvarRegistro(aba: string, id: string | null, entrada: Re
     const ultimo = await prisma.hedgeRegistro.aggregate({ where: { aba }, _max: { ordem: true } });
     salvoId = (await prisma.hedgeRegistro.create({ data: { aba, ordem: (ultimo._max.ordem ?? 0) + 1, dados: r.dados } })).id;
   }
-  if (aba === ABA_COMPRAS && salvoId) {
-    await sincronizarEntregaEstoque(salvoId);
+  if (geraMovimentoEstoque(aba) && salvoId) {
+    await sincronizarEstoque(aba, salvoId);
     revalidar(ABA_ESTOQUE);
   }
   revalidar(aba);
@@ -67,8 +70,8 @@ export async function excluirRegistro(aba: string, id: string): Promise<Resultad
   const atual = await prisma.hedgeRegistro.findUnique({ where: { id } });
   if (!atual || atual.aba !== aba) return { ok: false, erro: "Lançamento não encontrado." };
   await prisma.hedgeRegistro.delete({ where: { id } });
-  if (aba === ABA_COMPRAS) {
-    await sincronizarEntregaEstoque(id); // remove a entrega no estoque, se houver
+  if (geraMovimentoEstoque(aba)) {
+    await sincronizarEstoque(aba, id); // tira do estoque o que o lancamento tinha somado, se houver
     revalidar(ABA_ESTOQUE);
   }
   revalidar(aba);
