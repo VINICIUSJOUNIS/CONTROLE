@@ -60,8 +60,10 @@ export const CAMPO_FIXACOES_ENTRADA = "fixacoesEntrada";
 export const CAMPO_BASE = "baseEstoque";
 /** Campos internos que a edicao manual do lancamento deve preservar. */
 export const CAMPOS_INTERNOS_ESTOQUE = [CAMPO_ENTREGAS, CAMPO_EMBARQUES, CAMPO_EMBARQUES_ME, CAMPO_FIXACOES_SAIDA, CAMPO_FIXACOES_ENTRADA, CAMPO_BASE];
-// Logo depois da carga da planilha 07-12-2026 (registros com createdAt 2026-12-07T13:29:54Z).
-export const INICIO_ENTREGA_AUTOMATICA = new Date("2026-12-07T13:30:00.000Z");
+// Momento da ultima carga da planilha (11-12-2026, migration 20261211150000_hedge_planilha_11_12):
+// o saldo do estoque foi importado dela, entao o que veio antes disso ja esta no saldo
+// (base = o que o lancamento ja tinha movimentado). Antes: carga 07-12-2026 (2026-12-07T13:30Z).
+export const INICIO_ENTREGA_AUTOMATICA = new Date("2026-12-11T13:26:00.000Z");
 
 // Cada regra diz quanto o lancamento ja movimentou (status total = tudo; status
 // parcial = so as sacas informadas) e em que linha(s) do estoque isso entra.
